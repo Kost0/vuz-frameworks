@@ -1,0 +1,16 @@
+<article class="card course-card mb-3">
+    <div class="card-body">
+        <h2 class="card-title h5">
+            {{ course.name|default:"Без названия" }}
+        </h2>
+        <p class="card-text">
+            Тем в курсе: {{ course.themes|length }}
+        </p>
+        <a
+            href="{% url 'catalog:course_detail' course.id %}"
+            class="btn btn-primary"
+        >
+            Подробнее
+        </a>
+    </div>
+</article>

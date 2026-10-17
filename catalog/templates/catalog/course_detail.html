@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if course %}
+        {{ course.name }} – Трекер обучения
+    {% else %}
+        Курс не найден – Трекер обучения
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if course %}
+        <div class="card">
+            <div class="card-body">
+                <h1 class="card-title h4">{{ course.name }}</h1>
+                <p class="card-text">
+                    <strong>ID:</strong> {{ course.id }}
+                </p>
+                <p class="card-text">
+                    Темы курса (всего: {{ theme_rows|length }}):
+                </p>
+                <ul class="list-group mb-3">
+                    {% for row in theme_rows %}
+                        <li class="list-group-item d-flex justify-content-between">
+                            <a href="{% url 'catalog:theme_detail' course.id row.theme.id %}">
+                                {{ row.theme.name }}
+                            </a>
+                            {% if current_user %}
+                                {% include "catalog/includes/theme_status.html" with completed=row.completed %}
+                            {% endif %}
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item">
+                            В курсе пока нет тем.
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% else %}
+        <h1 class="text-danger">Курс не найден</h1>
+        <p>Курс с указанным идентификатором отсутствует.</p>
+    {% endif %}
+    <a
+        href="{% url 'catalog:course_list' %}"
+        class="btn btn-outline-secondary mt-3"
+    >
+        ← к списку курсов
+    </a>
+{% endblock %}

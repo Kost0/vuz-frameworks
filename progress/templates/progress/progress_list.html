@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Прогресс – Трекер обучения
+{% endblock %}
+
+{% block content %}
+    <h1>Прогресс</h1>
+    <p>
+        Всего записей о прогрессе: {{ progresses|length }}
+    </p>
+    <ul class="list-group">
+        {% for progress in progresses %}
+            <li class="list-group-item">
+                <a href="{% url 'progress:progress_detail' progress.id %}">
+                    {{ progress.user.name }}: {{ progress.course.name }}
+                </a>
+                – {{ progress.calculate_percent|floatformat:0 }}%
+                {% include "progress/includes/progress_bar.html" with percent=progress.calculate_percent %}
+            </li>
+        {% empty %}
+            <li class="list-group-item">
+                Записей о прогрессе пока нет.
+            </li>
+        {% endfor %}
+    </ul>
+{% endblock %}

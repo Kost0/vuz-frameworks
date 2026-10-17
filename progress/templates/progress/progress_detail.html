@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if progress %}
+        Прогресс №{{ progress.id }} – Трекер обучения
+    {% else %}
+        Прогресс не найден – Трекер обучения
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if progress %}
+        <div class="card">
+            <div class="card-body">
+                <h1 class="card-title h4">Прогресс №{{ progress.id }}</h1>
+                <p class="card-text">
+                    Пользователь: {{ progress.user.name }}
+                    ({{ progress.user.email }})
+                </p>
+                <p class="card-text">
+                    Курс:
+                    <a href="{% url 'catalog:course_detail' progress.course.id %}">
+                        {{ progress.course.name }}
+                    </a>
+                </p>
+                <p class="card-text">
+                    Пройдено: {{ progress.calculate_percent|floatformat:0 }}%
+                </p>
+                {% include "progress/includes/progress_bar.html" with percent=progress.calculate_percent %}
+                <ul class="list-group my-3">
+                    {% for row in theme_rows %}
+                        <li class="list-group-item d-flex justify-content-between">
+                            {{ row.theme.name }}
+                            {% include "catalog/includes/theme_status.html" with completed=row.completed %}
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item">
+                            В курсе пока нет тем.
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% else %}
+        <h1 class="text-danger">Прогресс не найден</h1>
+        <p>Запись о прогрессе с указанным идентификатором отсутствует.</p>
+    {% endif %}
+    <a
+        href="{% url 'progress:progress_list' %}"
+        class="btn btn-outline-secondary mt-3"
+    >
+        ← к списку прогресса
+    </a>
+{% endblock %}

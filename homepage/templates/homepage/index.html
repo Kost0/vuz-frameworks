@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Главная – Трекер обучения
+{% endblock %}
+
+{% block content %}
+    <h1 class="display-4">Трекер обучения</h1>
+    <p class="lead">
+        Курсы, темы и прогресс прохождения.
+    </p>
+    <p>
+        Система помогает планировать обучение: смотреть курсы и их темы,
+        отмечать пройденные темы и следить за процентом прохождения.
+    </p>
+    <p>Основные разделы:</p>
+    <a href="{% url 'catalog:course_list' %}" class="btn btn-primary me-2">
+        Курсы
+    </a>
+    <a href="{% url 'progress:progress_list' %}"
+       class="btn btn-secondary me-2">
+        Прогресс
+    </a>
+    <a href="{% url 'accounts:my_courses' %}" class="btn btn-success">
+        Мои курсы
+    </a>
+{% endblock %}

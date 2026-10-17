@@ -1,9 +1,10 @@
 # vuz-frameworks – трекер прогресса обучения
 
-## Назначение
+## 1. Назначение
 
 Приложение для планирования обучения и отслеживания прогресса по курсам и
-темам. Консольная версия (ПР3) дополнена веб-интерфейсом на Django (ПР5).
+темам. Консольная версия (ПР3) дополнена веб-интерфейсом на Django (ПР5),
+а в ПР6 веб-интерфейс переведён на систему шаблонов Django.
 
 Возможности:
 
@@ -17,16 +18,20 @@
   фильтрация и сортировка по прогрессу;
 * хранение данных между запусками в JSON-файлах.
 
-## Используемые технологии
+## 2. Используемые технологии
 
 * Python 3.10+;
 * Django 5.2 – веб-фреймворк;
-* HTML – разметка страниц;
-* CSS и Bootstrap 5.3 (через CDN) – оформление;
+* Django Template Language (DTL) – шаблоны страниц;
+* HTML5 – разметка страниц;
+* CSS3 – собственные стили проекта и Bootstrap 5.3 (через CDN);
+* JavaScript – небольшое клиентское поведение;
+* JSON – хранение данных;
 * pytest и pytest-django – автоматизированные тесты;
-* flake8, autopep8, pyright (движок Pylance) – проверка качества кода.
+* flake8, autopep8, pyright (движок Pylance) – проверка качества кода;
+* Git.
 
-## Предметная область
+## 3. Предметная область
 
 Основные сущности:
 
@@ -59,7 +64,7 @@ User
 #### Course
 
 * атрибуты: `id`, `name`, `themes`;
-* методы: `add_theme()`, `get_theme()`, `get_theme_by_id()` (добавлен в ПР5),
+* методы: `add_theme()`, `get_theme()`, `get_theme_by_id()`,
   `calculate_progress()`, `__str__()`, `from_data()`, `to_data()`.
 
 #### Theme
@@ -73,27 +78,40 @@ User
 * методы: `mark_theme_completed()`, `is_theme_completed()`,
   `calculate_percent()`, `__str__()`, `to_data()`.
 
-## Страницы веб-интерфейса
+Для предметной области реализованы собственные Python-классы. Django ORM и
+база данных приложения пока не используются.
 
-* `/` – главная страница, навигация (`homepage.views.index()`);
-* `/courses/` – список курсов из `data/courses.json`
-  (`catalog.views.course_list()`);
-* `/courses/<int:course_id>/` – страница курса со списком тем
-  (`catalog.views.course_detail()`);
-* `/courses/<int:course_id>/themes/<int:theme_id>/` – страница темы: текст,
-  кто прошёл, кнопка «Отметить пройденной» для вошедшего студента
-  (`catalog.views.theme_detail()`);
-* `/courses/<int:course_id>/themes/<int:theme_id>/complete/` – POST-запрос
-  отметки темы пройденной; GET даёт 405, без входа – переход на `/login/`
-  (`catalog.views.theme_complete()`);
-* `/progress/` – список прогресса пользователей
-  (`progress.views.progress_list()`);
-* `/progress/<int:progress_id>/` – карточка прогресса: пользователь, курс,
-  процент, статус каждой темы (`progress.views.progress_detail()`);
-* `/login/` – вход по имени студента (`accounts.views.login_view()`);
-* `/logout/` – выход (`accounts.views.logout_view()`);
-* `/my/` – мои курсы и личный прогресс вошедшего студента; без входа
-  перенаправляет на `/login/` (`accounts.views.my_courses()`).
+## 4. Веб-интерфейс
+
+Веб-часть реализована на Django. После ПР6 HTML не формируется в
+Python-коде: каждая view-функция получает данные, собирает словарь контекста
+и вызывает `render()`, а HTML создаёт шаблон. Функция `page()` из ПР5
+удалена.
+
+```text
+JSON → Python-объекты → view → контекст → шаблон Django → HTML → HTTP-ответ
+```
+
+Страницы:
+
+| Адрес | View | Шаблон |
+|---|---|---|
+| `/` | `homepage.views.index()` | `homepage/index.html` |
+| `/courses/` | `catalog.views.course_list()` | `catalog/course_list.html` |
+| `/courses/<int:course_id>/` | `catalog.views.course_detail()` | `catalog/course_detail.html` |
+| `/courses/<int:course_id>/themes/<int:theme_id>/` | `catalog.views.theme_detail()` | `catalog/theme_detail.html` |
+| `/courses/<int:course_id>/themes/<int:theme_id>/complete/` | `catalog.views.theme_complete()` (только POST) | – (редирект) |
+| `/progress/` | `progress.views.progress_list()` | `progress/progress_list.html` |
+| `/progress/<int:progress_id>/` | `progress.views.progress_detail()` | `progress/progress_detail.html` |
+| `/login/` | `accounts.views.login_view()` | `accounts/login.html` |
+| `/logout/` | `accounts.views.logout_view()` | – (редирект) |
+| `/my/` | `accounts.views.my_courses()` | `accounts/my_courses.html` |
+
+Если курс, тема или прогресс с указанным идентификатором не найден, страница
+показывает сообщение («Курс не найден», «Тема не найдена», «Прогресс не
+найден») и возвращает код статуса 404. Для любых несуществующих адресов
+используется собственный обработчик `handler404`
+(`homepage.views.page_not_found()`, шаблон `homepage/not_found.html`).
 
 ### Вход по имени
 
@@ -104,18 +122,117 @@ User
 В меню вошедший студент отображается рядом со ссылкой «Выйти». В данных два
 студента: «Студент» и «Анна».
 
-Если курс, тема или прогресс с указанным идентификатором не найден,
-страница возвращает код статуса 404. Для любых несуществующих адресов
-используется собственный обработчик `handler404`
-(`homepage.views.page_not_found()`).
+Сущность `User` из ПР3 используется как студент. Встроенная модель
+`django.contrib.auth.User` пока не задействована – полноценная
+аутентификация будет в следующих работах.
 
-Сущность `User` из ПР3 используется как студент: по ней выполняется вход
-и показывается личный прогресс. Встроенная модель `django.contrib.auth.User`
-пока не задействована – полноценная аутентификация будет в следующих работах.
+## 5. Django Template Language
 
-## Основные операции
+### Базовый шаблон
 
-### Используется в веб-интерфейсе (ПР5)
+Общая структура страниц находится в `templates/base.html` (каталог
+шаблонов уровня проекта, подключён через `DIRS` в `TEMPLATES`). Он содержит
+объявление документа, кодировку, подключение Bootstrap и собственного CSS,
+логотип, навигацию, основной контейнер, подвал и подключение JavaScript.
+
+Блоки, которые переопределяют дочерние шаблоны:
+
+```text
+{% block title %}...{% endblock %}
+{% block content %}...{% endblock %}
+```
+
+Дочерние шаблоны наследуют структуру через `{% extends "base.html" %}` и не
+содержат ни `<head>`, ни навигации.
+
+### Включаемые шаблоны (`include`)
+
+| Шаблон | Где подключается |
+|---|---|
+| `includes/navigation.html` | `base.html` |
+| `catalog/includes/course_card.html` | `catalog/course_list.html` (цикл по курсам) |
+| `catalog/includes/theme_status.html` | `catalog/course_detail.html` и `progress/progress_detail.html` |
+| `progress/includes/progress_bar.html` | `progress/progress_list.html`, `progress/progress_detail.html`, `accounts/my_courses.html` |
+
+### Контекст
+
+View-функция формирует словарь контекста и передаёт его в `render()`:
+
+```python
+context = {
+    "courses": courses,
+}
+return render(request, "catalog/course_list.html", context)
+```
+
+В шаблоне данные доступны по имени ключа: `{% for course in courses %}`.
+Вошедший студент доступен во всех шаблонах как `current_user` – его
+добавляет контекстный процессор `homepage.context_processors.current_user`.
+
+Шаблон Django не умеет вызывать методы с аргументами, поэтому признак
+«тема пройдена» подготавливается во view (`homepage.data.build_theme_rows()`
+возвращает список `ThemeRow(theme, completed)`), а шаблон только отображает
+его. Предметная логика остаётся в Python.
+
+### Циклы и условия
+
+* `{% for ... %}` – перебор курсов, тем, прогресса;
+* `{% empty %}` – сообщение для пустых коллекций («Курсы не найдены.»,
+  «Записей о прогрессе пока нет.» и т. д.);
+* `{% if %}` / `{% elif %}` / `{% else %}` – разные состояния страницы:
+  гость и студент, тема пройдена и не пройдена, объект найден и не найден.
+
+### Фильтры шаблонов
+
+| Фильтр | Пример | Назначение |
+|---|---|---|
+| `length` | `{{ courses\|length }}` | количество курсов, тем, записей |
+| `default` | `{{ course.name\|default:"Без названия" }}` | значение по умолчанию |
+| `join` | `{{ completed_by\|join:", " }}` | список имён через запятую |
+| `floatformat` | `{{ progress.calculate_percent\|floatformat:0 }}%` | процент без дробной части |
+
+Фильтры используются только для представления данных, бизнес-логика в них
+не реализуется. Фильтр `date` в проекте не нужен: в предметной области нет
+полей с датами.
+
+### Именованные URL и пространства имён
+
+В каждом приложении задан `app_name`, а у маршрутов – `name`. Ссылки в
+шаблонах формируются через `{% url %}`, жёстко заданные адреса не
+используются:
+
+```text
+{% url 'homepage:index' %}                      →  /
+{% url 'catalog:course_list' %}                 →  /courses/
+{% url 'catalog:course_detail' course.id %}     →  /courses/1/
+{% url 'catalog:theme_detail' course.id theme.id %}
+{% url 'catalog:theme_complete' course.id theme.id %}
+{% url 'progress:progress_list' %}              →  /progress/
+{% url 'progress:progress_detail' progress.id %}
+{% url 'accounts:login' %}  {% url 'accounts:logout' %}
+{% url 'accounts:my_courses' %}
+```
+
+Во view-функциях используются те же имена: `redirect("accounts:login")`,
+`reverse("catalog:course_list")`.
+
+### Статические файлы
+
+Статика проекта лежит в `homepage/static/homepage/`:
+
+```text
+css/style.css   – собственные стили (карточки курсов, статус темы, шапка)
+js/main.js      – вывод текущего года в подвале
+img/logo.png    – логотип
+```
+
+В шаблонах используется `{% load static %}` и `{% static '...' %}`.
+Bootstrap сохранён для базовой вёрстки, собственный CSS дополняет его.
+Проверка поиска файла: `python manage.py findstatic homepage/img/logo.png`.
+
+## 6. Основные операции
+
+### Используется в веб-интерфейсе
 
 * просмотр списка курсов, курса и темы;
 * отметка темы пройденной (`mark_theme_completed()` из ПР3);
@@ -132,7 +249,7 @@ User
 * отбор курсов по минимальному прогрессу;
 * сортировка курсов по прогрессу.
 
-## Хранение данных
+## 7. Хранение данных
 
 Данные хранятся в JSON-файлах каталога `data/`:
 
@@ -162,7 +279,7 @@ User
 `homepage/data.py` (`load_all()`), используя функции `storage.py` из ПР3.
 Переход на Django ORM и базу данных запланирован на следующие работы.
 
-## Структура проекта
+## 8. Структура проекта
 
 ```text
 vuz-frameworks/
@@ -177,23 +294,51 @@ vuz-frameworks/
 ├── storage.py       – загрузка и сохранение JSON
 ├── utils.py         – безопасный ввод для консоли
 │
+├── templates/       – шаблоны уровня проекта
+│   ├── base.html
+│   └── includes/
+│       └── navigation.html
+│
 ├── tracker/         – конфигурация Django-проекта
 │   ├── settings.py
 │   ├── urls.py
 │   ├── asgi.py
 │   └── wsgi.py
 │
-├── homepage/        – главная страница, общий HTML-каркас, страница 404
-│   ├── data.py      – загрузка данных ПР3, текущий студент из сессии
+├── homepage/        – главная страница, страница 404, общая статика
+│   ├── templates/homepage/
+│   │   ├── index.html
+│   │   └── not_found.html
+│   ├── static/homepage/
+│   │   ├── css/style.css
+│   │   ├── js/main.js
+│   │   └── img/logo.png
+│   ├── context_processors.py – current_user для всех шаблонов
+│   ├── data.py      – загрузка данных ПР3, студент из сессии, ThemeRow
 │   ├── urls.py
 │   └── views.py
 ├── accounts/        – вход по имени, выход, «Мои курсы»
+│   ├── templates/accounts/
+│   │   ├── login.html
+│   │   └── my_courses.html
 │   ├── urls.py
 │   └── views.py
 ├── catalog/         – курсы и темы
+│   ├── templates/catalog/
+│   │   ├── course_list.html
+│   │   ├── course_detail.html
+│   │   ├── theme_detail.html
+│   │   └── includes/
+│   │       ├── course_card.html
+│   │       └── theme_status.html
 │   ├── urls.py
 │   └── views.py
 ├── progress/        – прогресс пользователей
+│   ├── templates/progress/
+│   │   ├── progress_list.html
+│   │   ├── progress_detail.html
+│   │   └── includes/
+│   │       └── progress_bar.html
 │   ├── urls.py
 │   └── views.py
 │
@@ -204,11 +349,12 @@ vuz-frameworks/
 │   └── progress.py
 ├── data/            – JSON-хранилище
 └── tests/
-    ├── test_courses.py  – тесты консольной части (ПР3)
-    ├── conftest.py      – тесты работают с временной копией data/
-    ├── test_web.py      – тесты веб-интерфейса (ПР5)
-    ├── test_login.py    – тесты входа по имени
-    └── test_themes.py   – тексты тем и отметка пройденных тем
+    ├── test_courses.py    – тесты консольной части (ПР3)
+    ├── conftest.py        – тесты работают с временной копией data/
+    ├── test_web.py        – тесты веб-интерфейса (ПР5)
+    ├── test_login.py      – тесты входа по имени
+    ├── test_themes.py     – тексты тем и отметка пройденных тем
+    └── test_templates.py  – тесты шаблонов, include, url, фильтров, статики (ПР6)
 ```
 
 Приложение для курсов названо `catalog`, а не `courses`, потому что в корне
@@ -217,17 +363,16 @@ vuz-frameworks/
 пока пустые – Django-модели появятся на следующих работах. Не следует
 путать `models.py` приложений с пакетом `models/` (классы ПР3).
 
-## Назначение основных view-функций
+## 9. Назначение основных view-функций
 
 | Функция | Файл | Назначение |
 |---|---|---|
-| `page()` | `homepage/views.py` | единый HTML-каркас: Bootstrap 5.3, навигация, вошедший студент |
-| `not_found()` | `homepage/views.py` | страница с сообщением и кодом 404 |
+| `index()` | `homepage/views.py` | главная страница `/` |
+| `not_found()` | `homepage/views.py` | страница с сообщением и кодом 404 (шаблон `homepage/not_found.html`) |
+| `page_not_found()` | `homepage/views.py` | обработчик `handler404` |
 | `login_view()` | `accounts/views.py` | вход по имени студента |
 | `logout_view()` | `accounts/views.py` | выход |
 | `my_courses()` | `accounts/views.py` | мои курсы и личный прогресс |
-| `index()` | `homepage/views.py` | главная страница `/` |
-| `page_not_found()` | `homepage/views.py` | обработчик `handler404` |
 | `course_list()` | `catalog/views.py` | список курсов |
 | `course_detail()` | `catalog/views.py` | страница курса |
 | `theme_detail()` | `catalog/views.py` | страница темы с текстом и кнопкой отметки |
@@ -239,7 +384,7 @@ vuz-frameworks/
 `find_progress_by_id()`, `find_user_by_id()`, `find_user_by_name()`
 (`courses.py`) и `Course.get_theme_by_id()`.
 
-## Запуск приложения
+## 10. Запуск приложения
 
 Подготовка окружения (Windows):
 
@@ -264,46 +409,59 @@ python manage.py runserver
 python main.py
 ```
 
-## Тестирование
+## 11. Тестирование
 
 ```text
 pytest -v
 ```
 
-## Проверка качества кода
+## 12. Проверка качества кода
 
 ```text
-flake8 .
+python manage.py check
+flake8 . --extend-exclude=venv
 autopep8 --diff -r --exclude=venv .
 pyright
-python manage.py check
 ```
 
 Для `pyright` и Pylance в `requirements.txt` подключён `django-stubs`,
 в `pyrightconfig.json` указано окружение `venv`.
 
-## Git
+## 13. Git
 
-Коммиты, относящиеся к ПР5, начинаются с метки `PR5:`.
+Коммиты, относящиеся к ПР6, начинаются с метки `PR6:`, например:
 
-## Текущее состояние и план развития
+```text
+git add .
+git commit -m "PR6: add Django templates and static files"
+```
 
-Реализовано (ПР5):
+## 14. Текущее состояние и план развития
+
+Реализовано (ПР5–ПР6):
 
 * Django-проект `tracker` и четыре приложения (`homepage`, `accounts`,
   `catalog`, `progress`);
 * вход по имени студента и страница «Мои курсы»;
 * тексты тем и отметка тем пройденными через веб;
 * маршрутизация URL двух уровней, динамические адреса с `<int:...>`;
-* view-функции и страницы на HTML и Bootstrap 5.3;
+* шаблоны Django: базовый шаблон `base.html`, наследование, блоки,
+  включаемые шаблоны, передача данных через контекст, циклы, условия,
+  обработка пустых коллекций;
+* именованные URL и пространства имён приложений;
+* фильтры шаблонов (`length`, `default`, `join`, `floatformat`);
+* статические файлы: собственные CSS, JavaScript и логотип;
 * отображение данных всех четырёх сущностей (`Course`, `Theme`, `User`,
   `Progress`) из JSON-хранилища ПР3;
 * навигация между страницами и собственная страница 404.
 
+Формы Django, модели Django ORM и работа с базой данных в текущей версии
+проекта не реализованы: данные по-прежнему хранятся в JSON.
+
 Планируется:
 
-* настоящая аутентификация (пароли, `django.contrib.auth`) вместо входа по имени;
-* шаблоны Django (`templates/`) вместо функции `page()`;
+* настоящая аутентификация (пароли, `django.contrib.auth`) вместо входа по
+  имени;
 * перенос сущностей в Django ORM и подключение базы данных;
 * формы и отложенная логика ПР3 (добавление курса, отметка темы);
 * API, контейнеризация, CI/CD.

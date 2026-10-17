@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Курсы – Трекер обучения
+{% endblock %}
+
+{% block content %}
+    <h1>Курсы</h1>
+    <p>
+        Всего курсов: {{ courses|length }}
+    </p>
+    {% for course in courses %}
+        {% include "catalog/includes/course_card.html" %}
+    {% empty %}
+        <p>Курсы не найдены.</p>
+    {% endfor %}
+{% endblock %}

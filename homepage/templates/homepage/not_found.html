@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {{ message }} – Трекер обучения
+{% endblock %}
+
+{% block content %}
+    <h1 class="text-danger">{{ message }}</h1>
+    {% if details %}
+        <p>{{ details }}</p>
+    {% endif %}
+    <a href="{{ back_url }}" class="btn btn-outline-secondary">
+        {{ back_text }}
+    </a>
+{% endblock %}
