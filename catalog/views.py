@@ -1,39 +1,80 @@
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from courses import find_course_by_id, mark_theme_completed
-from homepage.data import (
-    build_theme_rows,
-    find_session_user,
-    load_all,
-    save_progress,
+from db.database import connect
+from db.queries import (
+    fetch_all,
+    fetch_one,
+    find_progress_id,
+    mark_theme_completed,
 )
+from homepage.data import get_current_student, parse_int
 from homepage.views import not_found
 
 
 def course_list(request: HttpRequest) -> HttpResponse:
-    courses, _, _ = load_all()
+    with connect() as conn:
+        courses = fetch_all(conn, "courses_overview")
     context = {
         "courses": courses,
     }
     return render(request, "catalog/course_list.html", context)
 
 
-def course_detail(request: HttpRequest, course_id: int) -> HttpResponse:
-    courses, users, _ = load_all()
-    course = find_course_by_id(courses, course_id)
+def available_courses(request: HttpRequest) -> HttpResponse:
+    """Поиск курсов, которые студент ещё не начал.
 
-    theme_rows = []
-    if course is not None:
-        user = find_session_user(request, users)
-        progress = user.get_progress(course.id) if user else None
-        theme_rows = build_theme_rows(course, progress)
+    Студент и минимальное число тем приходят из формы (GET-параметры
+    `student` и `min_themes`) и передаются в запрос параметрами `?`.
+    """
+    student_id = parse_int(request.GET.get("student"))
+    min_themes = parse_int(request.GET.get("min_themes"))
+    if min_themes is None or min_themes < 0:
+        min_themes = 0
+
+    student = None
+    courses = []
+    error = ""
+    with connect() as conn:
+        students = fetch_all(conn, "students_list")
+        if student_id is not None:
+            student = fetch_one(conn, "user_by_id", (student_id,))
+            if student is None:
+                error = "Студент не найден."
+            else:
+                courses = fetch_all(
+                    conn, "courses_not_started", (student_id, min_themes)
+                )
+    context = {
+        "students": students,
+        "student": student,
+        "student_id": student_id,
+        "min_themes": min_themes,
+        "courses": courses,
+        "error": error,
+    }
+    return render(request, "catalog/available.html", context)
+
+
+def course_detail(request: HttpRequest, course_id: int) -> HttpResponse:
+    themes = []
+    with connect() as conn:
+        course = fetch_one(conn, "course_by_id", (course_id,))
+        if course is not None:
+            user = get_current_student(request, conn)
+            progress_id = find_progress_id(
+                conn, None if user is None else user["id"], course_id
+            )
+            themes = fetch_all(
+                conn, "theme_statuses", (progress_id, course_id)
+            )
 
     context = {
         "course": course,
-        "theme_rows": theme_rows,
+        "themes": themes,
     }
     return render(
         request,
@@ -46,24 +87,23 @@ def course_detail(request: HttpRequest, course_id: int) -> HttpResponse:
 def theme_detail(
     request: HttpRequest, course_id: int, theme_id: int
 ) -> HttpResponse:
-    courses, users, progresses = load_all()
-    course = find_course_by_id(courses, course_id)
-    theme = course.get_theme_by_id(theme_id) if course else None
-
+    """Страница темы. `theme_id` в адресе – номер темы внутри курса."""
+    theme = None
     completed_by: list[str] = []
     theme_completed = False
-    if course is not None and theme is not None:
-        completed_by = [
-            progress.user.name
-            for progress in progresses
-            if progress.course.id == course.id
-            and progress.is_theme_completed(theme)
-        ]
-        user = find_session_user(request, users)
-        progress = user.get_progress(course.id) if user else None
-        theme_completed = (
-            progress is not None and progress.is_theme_completed(theme)
-        )
+    with connect() as conn:
+        course = fetch_one(conn, "course_by_id", (course_id,))
+        if course is not None:
+            theme = fetch_one(
+                conn, "theme_in_course", (course_id, theme_id)
+            )
+        if theme is not None:
+            students = fetch_all(conn, "theme_completed_by", (theme["id"],))
+            completed_by = [row["user_name"] for row in students]
+            user = get_current_student(request, conn)
+            theme_completed = user is not None and any(
+                row["user_id"] == user["id"] for row in students
+            )
 
     context = {
         "course": course,
@@ -84,32 +124,37 @@ def theme_complete(
     request: HttpRequest, course_id: int, theme_id: int
 ) -> HttpResponse:
     """Отметить тему пройденной для вошедшего студента."""
-    courses, users, progresses = load_all()
-    user = find_session_user(request, users)
-    if user is None:
-        return redirect("accounts:login")
+    with connect() as conn:
+        user = get_current_student(request, conn)
+        if user is None:
+            return redirect("accounts:login")
 
-    course = find_course_by_id(courses, course_id)
-    if course is None:
-        return not_found(
-            request,
-            "Курс не найден",
-            reverse("catalog:course_list"),
-            "← к списку курсов",
-        )
-    theme = course.get_theme_by_id(theme_id)
-    if theme is None:
-        return not_found(
-            request,
-            "Тема не найдена",
-            reverse("catalog:course_detail", args=[course.id]),
-            "← к курсу",
-        )
+        course = fetch_one(conn, "course_by_id", (course_id,))
+        if course is None:
+            return not_found(
+                request,
+                "Курс не найден",
+                reverse("catalog:course_list"),
+                "← к списку курсов",
+            )
+        theme = fetch_one(conn, "theme_in_course", (course_id, theme_id))
+        if theme is None:
+            return not_found(
+                request,
+                "Тема не найдена",
+                reverse("catalog:course_detail", args=[course_id]),
+                "← к курсу",
+            )
 
-    mark_theme_completed(user, course, theme.name, progresses)
-    save_progress(progresses)
+        mark_theme_completed(
+            conn,
+            user["id"],
+            course["id"],
+            theme["id"],
+            timezone.localdate().isoformat(),
+        )
     return redirect(
         "catalog:theme_detail",
-        course_id=course.id,
-        theme_id=theme.id,
+        course_id=course_id,
+        theme_id=theme_id,
     )

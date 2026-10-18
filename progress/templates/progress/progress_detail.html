@@ -14,24 +14,25 @@
             <div class="card-body">
                 <h1 class="card-title h4">Прогресс №{{ progress.id }}</h1>
                 <p class="card-text">
-                    Пользователь: {{ progress.user.name }}
-                    ({{ progress.user.email }})
+                    Пользователь: {{ progress.user_name }}
+                    ({{ progress.email }})
                 </p>
                 <p class="card-text">
                     Курс:
-                    <a href="{% url 'catalog:course_detail' progress.course.id %}">
-                        {{ progress.course.name }}
+                    <a href="{% url 'catalog:course_detail' progress.course_id %}">
+                        {{ progress.course_name }}
                     </a>
                 </p>
                 <p class="card-text">
-                    Пройдено: {{ progress.calculate_percent|floatformat:0 }}%
+                    Пройдено: {{ progress.percent|floatformat:0 }}%
+                    ({{ progress.completed_count }} из {{ progress.themes_count }} тем)
                 </p>
-                {% include "progress/includes/progress_bar.html" with percent=progress.calculate_percent %}
+                {% include "progress/includes/progress_bar.html" with percent=progress.percent %}
                 <ul class="list-group my-3">
-                    {% for row in theme_rows %}
+                    {% for theme in themes %}
                         <li class="list-group-item d-flex justify-content-between">
-                            {{ row.theme.name }}
-                            {% include "catalog/includes/theme_status.html" with completed=row.completed %}
+                            {{ theme.name }}
+                            {% include "catalog/includes/theme_status.html" with completed=theme.completed %}
                         </li>
                     {% empty %}
                         <li class="list-group-item">

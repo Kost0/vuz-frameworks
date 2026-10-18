@@ -1,9 +1,12 @@
-import json
 from pathlib import Path
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
+from db.database import connect
+from db.import_json import count_rows
+from db.queries import find_progress_id
 from models import Course, Theme
 from storage import load_courses, save_courses
 
@@ -61,17 +64,53 @@ def test_complete_rejects_get(client: Client):
     assert client.get(COMPLETE_URL).status_code == 405
 
 
-def test_mark_theme_creates_progress_for_new_course(
+def test_mark_theme_creates_progress_for_new_course(client: Client):
+    client.post("/login/", {"name": "Студент"})
+    response = client.post("/courses/2/themes/1/complete/")
+    assert response.status_code == 302
+    assert response["Location"] == "/courses/2/themes/1/"
+    with connect() as conn:
+        progress_id = find_progress_id(conn, 1, 2)
+        assert progress_id == 4
+        marks = conn.execute(
+            "SELECT theme_id, completed_at FROM completed_themes "
+            "WHERE progress_id = ?",
+            (progress_id,),
+        ).fetchall()
+    assert [(row["theme_id"], row["completed_at"]) for row in marks] == [
+        (6, timezone.localdate().isoformat())
+    ]
+    assert "прогресс: 25%" in client.get("/my/").content.decode()
+
+
+def test_mark_theme_twice_is_safe(client: Client):
+    client.post("/login/", {"name": "Анна"})
+    for _ in range(2):
+        client.post("/courses/1/themes/2/complete/")
+    with connect() as conn:
+        assert count_rows(conn)["completed_themes"] == 7
+        assert count_rows(conn)["progress"] == 3
+    assert "прогресс: 40%" in client.get("/my/").content.decode()
+
+
+def test_marked_theme_is_shown_as_completed(client: Client):
+    client.post("/login/", {"name": "Студент"})
+    before = client.get("/courses/1/themes/4/").content.decode()
+    assert "Отметить пройденной" in before
+    client.post("/courses/1/themes/4/complete/")
+    html = client.get("/courses/1/themes/4/").content.decode()
+    assert "Вы прошли тему" in html
+    assert "Отметить пройденной" not in html
+    assert "Прошли тему: Студент" in html
+
+
+def test_marking_does_not_change_json_files(
     client: Client, temp_data_dir: Path
 ):
+    before = (temp_data_dir / "progress.json").read_text("utf-8")
     client.post("/login/", {"name": "Анна"})
-    client.post("/courses/1/themes/1/complete/")
-    saved = json.loads((temp_data_dir / "progress.json").read_text("utf-8"))
-    assert len(saved) == 3
-    assert saved[2]["user_id"] == 2
-    assert saved[2]["course_id"] == 1
-    assert saved[2]["completed_theme_ids"] == [1]
-    assert "прогресс: 20%" in client.get("/my/").content.decode()
+    client.post("/courses/1/themes/3/complete/")
+    assert (temp_data_dir / "progress.json").read_text("utf-8") == before
 
 
 @pytest.mark.parametrize(

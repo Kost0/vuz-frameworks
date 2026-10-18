@@ -17,16 +17,16 @@
                     <strong>ID:</strong> {{ course.id }}
                 </p>
                 <p class="card-text">
-                    Темы курса (всего: {{ theme_rows|length }}):
+                    Темы курса (всего: {{ themes|length }}):
                 </p>
                 <ul class="list-group mb-3">
-                    {% for row in theme_rows %}
+                    {% for theme in themes %}
                         <li class="list-group-item d-flex justify-content-between">
-                            <a href="{% url 'catalog:theme_detail' course.id row.theme.id %}">
-                                {{ row.theme.name }}
+                            <a href="{% url 'catalog:theme_detail' course.id theme.number %}">
+                                {{ theme.name }}
                             </a>
                             {% if current_user %}
-                                {% include "catalog/includes/theme_status.html" with completed=row.completed %}
+                                {% include "catalog/includes/theme_status.html" with completed=theme.completed %}
                             {% endif %}
                         </li>
                     {% empty %}

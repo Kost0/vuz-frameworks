@@ -1,6 +1,0 @@
-.env
-.idea/
-.vscode/
-__pycache__/
-venv/
-db.sqlite3

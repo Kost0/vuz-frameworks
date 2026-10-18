@@ -2,9 +2,24 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 
+from db.database import connect
+from db.queries import fetch_all, fetch_one
+
+LATEST_COURSES_LIMIT = 3
+
 
 def index(request: HttpRequest) -> HttpResponse:
-    return render(request, "homepage/index.html")
+    """Главная: сводные числа и последние добавленные курсы."""
+    with connect() as conn:
+        totals = fetch_one(conn, "totals_counts")
+        latest_courses = fetch_all(
+            conn, "courses_latest", (LATEST_COURSES_LIMIT,)
+        )
+    context = {
+        "totals": totals,
+        "latest_courses": latest_courses,
+    }
+    return render(request, "homepage/index.html", context)
 
 
 def not_found(

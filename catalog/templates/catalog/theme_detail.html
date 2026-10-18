@@ -33,7 +33,7 @@
                     <form
                         method="post"
                         class="mb-3"
-                        action="{% url 'catalog:theme_complete' course.id theme.id %}"
+                        action="{% url 'catalog:theme_complete' course.id theme.number %}"
                     >
                         {% csrf_token %}
                         <button type="submit" class="btn btn-success">

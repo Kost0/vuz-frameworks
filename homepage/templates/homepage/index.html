@@ -13,6 +13,27 @@
         Система помогает планировать обучение: смотреть курсы и их темы,
         отмечать пройденные темы и следить за процентом прохождения.
     </p>
+
+    <p class="summary">
+        Курсов: {{ totals.courses_count }} ·
+        тем: {{ totals.themes_count }} ·
+        студентов: {{ totals.students_count }} ·
+        записей о прогрессе: {{ totals.progress_count }}
+    </p>
+
+    <h2 class="h5">Новые курсы</h2>
+    <ul class="list-group mb-4">
+        {% for course in latest_courses %}
+            <li class="list-group-item">
+                <a href="{% url 'catalog:course_detail' course.id %}">
+                    {{ course.name }}
+                </a>
+            </li>
+        {% empty %}
+            <li class="list-group-item">Курсы пока не добавлены.</li>
+        {% endfor %}
+    </ul>
+
     <p>Основные разделы:</p>
     <a href="{% url 'catalog:course_list' %}" class="btn btn-primary me-2">
         Курсы
@@ -20,6 +41,9 @@
     <a href="{% url 'progress:progress_list' %}"
        class="btn btn-secondary me-2">
         Прогресс
+    </a>
+    <a href="{% url 'progress:statistics' %}" class="btn btn-info me-2">
+        Статистика
     </a>
     <a href="{% url 'accounts:my_courses' %}" class="btn btn-success">
         Мои курсы

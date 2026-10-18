@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Статистика – Трекер обучения
+{% endblock %}
+
+{% block content %}
+    <h1>Статистика</h1>
+
+    <h2 class="h5">Общие показатели</h2>
+    <ul class="list-group mb-4">
+        <li class="list-group-item">
+            Курсов: {{ totals.courses_count }}, тем: {{ totals.themes_count }}
+        </li>
+        <li class="list-group-item">
+            Студентов: {{ totals.students_count }},
+            записей о прогрессе: {{ totals.progress_count }}
+        </li>
+        <li class="list-group-item">
+            Тем в курсе: минимум {{ themes_stats.min_themes|default_if_none:"–" }},
+            максимум {{ themes_stats.max_themes|default_if_none:"–" }},
+            в среднем {{ themes_stats.avg_themes|floatformat:1|default:"–" }}
+        </li>
+        <li class="list-group-item">
+            Отметок о прохождении тем: {{ marks.marks_total }}
+            (с датой: {{ marks.marks_dated }},
+            без даты: {{ marks.marks_undated }})
+        </li>
+    </ul>
+
+    <h2 class="h5">Студенты и пройденные темы по курсам</h2>
+    <table class="table table-sm mb-4">
+        <thead>
+            <tr>
+                <th>Курс</th>
+                <th>Студентов</th>
+                <th>Отмеченных тем</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in course_stats %}
+                <tr>
+                    <td>
+                        <a href="{% url 'catalog:course_detail' item.id %}">
+                            {{ item.course_name }}
+                        </a>
+                    </td>
+                    <td>{{ item.students_count }}</td>
+                    <td>{{ item.marks_count }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="3">Данные отсутствуют.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2 class="h5">Активность студентов</h2>
+    <table class="table table-sm mb-4">
+        <thead>
+            <tr>
+                <th>Студент</th>
+                <th>Курсов</th>
+                <th>Отмеченных тем</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in student_stats %}
+                <tr>
+                    <td>{{ item.user_name }}</td>
+                    <td>{{ item.courses_count }}</td>
+                    <td>{{ item.marks_count }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="3">Данные отсутствуют.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2 class="h5">Популярные курсы</h2>
+    <form method="get" class="row g-2 mb-3">
+        <div class="col-auto">
+            <label for="min_students" class="form-label">
+                Не меньше студентов:
+            </label>
+            <input
+                type="number"
+                id="min_students"
+                name="min_students"
+                min="0"
+                value="{{ min_students }}"
+                class="form-control"
+            >
+        </div>
+        <div class="col-auto align-self-end">
+            <button type="submit" class="btn btn-primary">Показать</button>
+        </div>
+    </form>
+    <ul class="list-group">
+        {% for item in popular_courses %}
+            <li class="list-group-item d-flex justify-content-between">
+                {{ item.course_name }}
+                <span class="badge bg-success">
+                    студентов: {{ item.students_count }}
+                </span>
+            </li>
+        {% empty %}
+            <li class="list-group-item">
+                Нет курсов, у которых не меньше {{ min_students }} студентов.
+            </li>
+        {% endfor %}
+    </ul>
+{% endblock %}

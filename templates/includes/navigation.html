@@ -2,6 +2,7 @@
     <a class="nav-link" href="{% url 'homepage:index' %}">Главная</a>
     <a class="nav-link" href="{% url 'catalog:course_list' %}">Курсы</a>
     <a class="nav-link" href="{% url 'progress:progress_list' %}">Прогресс</a>
+    <a class="nav-link" href="{% url 'progress:statistics' %}">Статистика</a>
     {% if current_user %}
         <a class="nav-link" href="{% url 'accounts:my_courses' %}">Мои курсы</a>
         <span class="nav-link disabled">{{ current_user.name }}</span>

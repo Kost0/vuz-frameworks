@@ -25,13 +25,5 @@
     "completed_theme_ids": [
       1
     ]
-  },
-  {
-    "id": 4,
-    "user_id": 1,
-    "course_id": 2,
-    "completed_theme_ids": [
-      1
-    ]
   }
 ]

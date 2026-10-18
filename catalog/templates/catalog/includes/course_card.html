@@ -4,7 +4,10 @@
             {{ course.name|default:"Без названия" }}
         </h2>
         <p class="card-text">
-            Тем в курсе: {{ course.themes|length }}
+            Тем в курсе: {{ course.themes_count }}
+        </p>
+        <p class="card-text">
+            Студентов: {{ course.students_count }}
         </p>
         <a
             href="{% url 'catalog:course_detail' course.id %}"

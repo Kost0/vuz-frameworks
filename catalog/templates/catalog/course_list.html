@@ -7,7 +7,10 @@
 {% block content %}
     <h1>Курсы</h1>
     <p>
-        Всего курсов: {{ courses|length }}
+        Всего курсов: {{ courses|length }}.
+        <a href="{% url 'catalog:available' %}">
+            Найти курсы для студента
+        </a>
     </p>
     {% for course in courses %}
         {% include "catalog/includes/course_card.html" %}

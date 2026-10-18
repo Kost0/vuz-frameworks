@@ -2,22 +2,12 @@ import pytest
 from django.test import Client
 
 from courses import find_course_by_id, find_progress_by_id
-from homepage.data import load_all
 from models import Course, Progress, Theme, User
 
 
 @pytest.fixture
 def client() -> Client:
     return Client()
-
-
-def test_load_all_returns_linked_objects():
-    courses, users, progresses = load_all()
-    assert courses and users and progresses
-    assert isinstance(courses[0], Course)
-    assert isinstance(users[0], User)
-    assert isinstance(progresses[0], Progress)
-    assert progresses[0].user is users[0]
 
 
 def test_find_course_by_id():
@@ -50,6 +40,9 @@ def test_course_get_theme_by_id():
         "/courses/1/themes/1/",
         "/progress/",
         "/progress/1/",
+        "/progress/statistics/",
+        "/courses/available/",
+        "/login/",
     ],
 )
 def test_pages_return_200(client: Client, url: str):

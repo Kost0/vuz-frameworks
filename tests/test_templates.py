@@ -1,6 +1,7 @@
 """Тесты ПР6: шаблоны Django, include, url, фильтры и статика."""
 
 import inspect
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,8 @@ import accounts.views
 import catalog.views
 import homepage.views
 import progress.views
+from db.database import connect
+from db.import_json import clear_data
 
 
 @pytest.fixture
@@ -36,6 +39,8 @@ def template_names(response: Any) -> list[str]:
         ("/progress/", "progress/progress_list.html"),
         ("/progress/1/", "progress/progress_detail.html"),
         ("/login/", "accounts/login.html"),
+        ("/courses/available/", "catalog/available.html"),
+        ("/progress/statistics/", "progress/statistics.html"),
     ],
 )
 def test_pages_extend_base_and_include_navigation(
@@ -71,7 +76,7 @@ def test_context_is_passed_to_template(client: Client):
     response = client.get("/courses/")
     assert len(response.context["courses"]) == 2
     response = client.get("/courses/1/")
-    assert response.context["course"].name == "Разработка на Python"
+    assert response.context["course"]["name"] == "Разработка на Python"
 
 
 def test_filters_length_and_default(client: Client):
@@ -95,7 +100,13 @@ def test_filters_join_and_floatformat(client: Client):
 
 def test_links_are_built_with_url_tag(client: Client):
     html = client.get("/").content.decode()
-    for href in ("/courses/", "/progress/", "/login/", "/my/"):
+    for href in (
+        "/courses/",
+        "/progress/",
+        "/progress/statistics/",
+        "/login/",
+        "/my/",
+    ):
         assert f'href="{href}"' in html
     course_html = client.get("/courses/").content.decode()
     assert 'href="/courses/1/"' in course_html
@@ -112,18 +123,22 @@ def test_url_names_use_namespaces():
     )
     assert reverse("progress:progress_detail", args=[3]) == "/progress/3/"
     assert reverse("accounts:login") == "/login/"
+    assert reverse("catalog:available") == "/courses/available/"
+    assert reverse("progress:statistics") == "/progress/statistics/"
     with pytest.raises(NoReverseMatch):
         reverse("course_list")
 
 
-def test_empty_collections_use_empty_branch(
-    client: Client, temp_data_dir: Path
-):
-    (temp_data_dir / "courses.json").write_text("{}", "utf-8")
-    (temp_data_dir / "progress.json").write_text("[]", "utf-8")
+def test_empty_collections_use_empty_branch(client: Client):
+    with connect() as conn:
+        clear_data(conn)
+        conn.commit()
     assert "Курсы не найдены." in client.get("/courses/").content.decode()
     html = client.get("/progress/").content.decode()
     assert "Записей о прогрессе пока нет." in html
+    assert "Курсы пока не добавлены." in client.get("/").content.decode()
+    stats = client.get("/progress/statistics/").content.decode()
+    assert "Данные отсутствуют." in stats
 
 
 def test_missing_course_page_shows_message_and_404(client: Client):
@@ -208,4 +223,4 @@ def test_views_do_not_build_html_in_python():
         source = inspect.getsource(module)
         assert "HttpResponse(" not in source
         assert "page(" not in source.replace("not_found(", "")
-        assert "<" not in source.replace("<int", "")
+        assert not re.search(r"</?[a-z][a-z0-9]*[\s>/]", source)
