@@ -4,8 +4,14 @@
 
 Приложение для планирования обучения и отслеживания прогресса по курсам и
 темам. Консольная версия (ПР3) дополнена веб-интерфейсом на Django (ПР5),
-в ПР6 веб-интерфейс переведён на шаблоны Django, а в ПР7 данные веб-части
-перенесены из JSON-файлов в реляционную базу данных SQLite.
+в ПР6 веб-интерфейс переведён на шаблоны Django, в ПР7 данные веб-части
+перенесены из JSON-файлов в базу данных SQLite, в ПР9 слой доступа к
+данным переведён с ручных SQL-запросов на модели и Django ORM, а в ПР10
+настроена административная панель Django, добавлены статусы прогресса,
+адреса курсов по slug, вычисляемое поле, контекстный процессор и
+анализ SQL-запросов в Django Debug Toolbar. В ПР11 добавлены формы
+Django: фильтрация списка прогресса, создание, редактирование и отмена
+записи о прогрессе, загрузка изображения курса.
 
 Возможности:
 
@@ -17,6 +23,16 @@
 * просмотр прогресса пользователей по курсам и детальной карточки прогресса;
 * поиск курсов, которые студент ещё не начал (ПР7);
 * статистика: общие показатели, студенты и курсы, популярные курсы (ПР7);
+* поиск курсов по названию курса и темы (ПР9);
+* список прогресса с фильтрами, поиском, сортировкой и постраничным
+  выводом (ПР9);
+* административная панель `/admin/` для студентов, курсов, тем и прогресса
+  (ПР10);
+* статусы прогресса «В процессе», «Завершено», «Прекращено» (ПР10);
+* адреса курсов вида `/courses/razrabotka-na-python-1/` (ПР10);
+* формы Django (ПР11): фильтр списка прогресса, создание и редактирование
+  записи о прогрессе с проверкой даты и занятости, прекращение записи
+  через POST, загрузка изображения курса;
 * (консоль) добавление курса, отметка темы пройденной, поиск курсов,
   фильтрация и сортировка по прогрессу – работает с JSON-файлами.
 
@@ -25,11 +41,15 @@
 * Python 3.10+;
 * Django 5.2 – веб-фреймворк;
 * Django Template Language (DTL) – шаблоны страниц;
-* SQLite и стандартная библиотека `sqlite3` – база данных и работа с ней
-  из Python (Django ORM пока не используется);
-* SQL – схема и запросы в каталоге `sql/`;
+* SQLite – база данных; доступ к данным через Django ORM (модели и
+  миграции, ПР9);
+* SQL и `sqlite3` – предыдущая реализация (ПР7), остаётся в каталогах
+  `sql/` и `db/`, а также используется скриптом переноса данных;
 * HTML5, CSS3, Bootstrap 5.3 (через CDN), JavaScript – интерфейс;
 * JSON – исходные данные проекта и данные консольной версии;
+* Pillow – обработка и проверка изображений (`ImageField`, ПР11);
+* Django Admin – управление данными (ПР10); Unidecode – транслитерация
+  для slug; Django Debug Toolbar – анализ SQL-запросов (ПР10);
 * pytest и pytest-django – автоматизированные тесты;
 * flake8, autopep8, pyright (движок Pylance) – проверка качества кода;
 * Git.
@@ -70,380 +90,499 @@ User
   `mark_theme_completed()`, `is_theme_completed()`, `calculate_percent()`,
   `to_data()`.
 
-Веб-часть после ПР7 эти классы не использует: страницы получают данные
-прямо из SQLite, а процент прохождения считает SQL-запрос.
+Веб-часть после ПР9 эти классы не использует: страницы получают данные
+из моделей Django (разделы 4 и 5), а процент прохождения считает ORM-запрос.
 
-## 4. База данных SQLite (ПР7)
+## 4. Модели Django и ORM (ПР9)
 
-### 4.1. Схема данных
+### 4.1. Стратегия перехода
 
-Каждой сущности предметной области соответствует таблица. Файл базы –
-`data/tracker.sqlite`, команды создания таблиц – `sql/schema.sql`.
+Выбран вариант 2 из методических указаний: таблицы создаёт Django
+(миграциями), а данные переносятся из прежней базы.
 
-Таблица `users` (студенты):
-
-| Поле | Тип | Назначение |
+| Аспект | ПР7 | ПР9 |
 |---|---|---|
-| `id` | INTEGER, PRIMARY KEY | идентификатор студента |
-| `name` | TEXT, NOT NULL, UNIQUE | имя (по нему выполняется вход) |
-| `email` | TEXT, NOT NULL, UNIQUE | электронная почта |
+| Описание структуры | `sql/schema.sql` | модели в `models.py` приложений |
+| Изменение структуры | правка схемы вручную | миграции Django |
+| Подключение к базе | `sqlite3.connect()` | менеджер `objects` модели |
+| Получение данных | SQL из `sql/queries.sql` | `filter()`, `annotate()` и др. |
+| Связанные данные | `JOIN` в SQL | `select_related()`, обратные связи |
+| Результат запроса | `sqlite3.Row` | объекты моделей (или словари `values()`) |
 
-Таблица `courses` (курсы):
+* `data/tracker.sqlite` – исходная база ПР7. Она **не меняется**: скрипты
+  открывают её только для чтения;
+* `db.sqlite3` – целевая база Django (`DATABASES` в `tracker/settings.py`).
+  В Git она не хранится (см. `.gitignore`): создаётся командами раздела 11.
 
-| Поле | Тип | Назначение |
-|---|---|---|
-| `id` | INTEGER, PRIMARY KEY | идентификатор курса |
-| `name` | TEXT, NOT NULL | название курса |
-
-Таблица `themes` (темы курсов):
-
-| Поле | Тип | Назначение |
-|---|---|---|
-| `id` | INTEGER, PRIMARY KEY | идентификатор темы в базе |
-| `course_id` | INTEGER, NOT NULL, FOREIGN KEY → `courses.id` | курс темы |
-| `number` | INTEGER, NOT NULL | номер темы внутри курса (используется в адресах) |
-| `name` | TEXT, NOT NULL | название темы |
-| `content` | TEXT, NOT NULL, DEFAULT '' | текст темы |
-
-Пара `(course_id, number)` уникальна. В JSON номер темы уникален только
-внутри курса, поэтому у темы есть собственный ключ `id`, а исходный номер
-хранится в `number`.
-
-Таблица `progress` (прогресс студента по курсу):
-
-| Поле | Тип | Назначение |
-|---|---|---|
-| `id` | INTEGER, PRIMARY KEY | идентификатор записи прогресса |
-| `user_id` | INTEGER, NOT NULL, FOREIGN KEY → `users.id` | студент |
-| `course_id` | INTEGER, NOT NULL, FOREIGN KEY → `courses.id` | курс |
-
-Пара `(user_id, course_id)` уникальна: студент проходит курс один раз.
-
-Таблица `completed_themes` (пройденные темы):
-
-| Поле | Тип | Назначение |
-|---|---|---|
-| `progress_id` | INTEGER, NOT NULL, FOREIGN KEY → `progress.id` | чей прогресс |
-| `theme_id` | INTEGER, NOT NULL, FOREIGN KEY → `themes.id` | какая тема пройдена |
-| `completed_at` | TEXT, допускает NULL | дата отметки `YYYY-MM-DD` |
-
-Первичный ключ – пара `(progress_id, theme_id)`: одну тему нельзя отметить
-дважды. Список `completed_theme_ids` из JSON в реляционной модели вынесен в
-отдельную таблицу связи.
-
-Поле `completed_at` – единственное, где допустимо отсутствие значения:
-для данных, перенесённых из JSON, дата прохождения неизвестна (`NULL`),
-а темы, отмеченные в вебе, получают дату отметки.
-
-### 4.2. Первичные и внешние ключи
+Цепочка работы с данными:
 
 ```text
-themes.course_id            → courses.id
-progress.user_id            → users.id
-progress.course_id          → courses.id
-completed_themes.progress_id → progress.id
-completed_themes.theme_id    → themes.id
+Представление → Django ORM → SQL → SQLite → объекты моделей → шаблон
 ```
+
+### 4.2. Модели и связи
+
+| Модель | Приложение | Поля | Связи |
+|---|---|---|---|
+| `User` (студент) | `accounts` | `name` (уникально), `email` (уникально), `created_at`, `updated_at` | `user.progresses` – обратная связь |
+| `Course` | `catalog` | `name`, `image` (необязательное изображение), `slug` (уникальный, формируется автоматически), `duration_hours`, `is_long` (`GeneratedField`), даты | `course.themes`, `course.progresses` |
+| `Theme` | `catalog` | `course` (FK), `number`, `name`, `content` (необязательное, по умолчанию `""`), даты | `theme.course`, `theme.completed_marks`, `theme.completed_in` |
+| `Progress` | `progress` | `user` (FK), `course` (FK), `start_date`, `status` (`TextChoices`), `completed_themes` (M2M), даты | `progress.completed_marks` |
+| `CompletedTheme` | `progress` | `progress` (FK), `theme` (FK), `completed_at` (`DateField`, допускает `NULL`) | модель связи M2M (`through`) |
 
 ```text
-users ──< progress >── courses ──< themes
-              │                       │
-              └──< completed_themes >─┘
+User ──< Progress >── Course ──< Theme
+              │                     │
+              └──< CompletedTheme >─┘
 ```
 
-Проверка внешних ключей в SQLite по умолчанию выключена, поэтому
-`get_connection()` при каждом подключении выполняет
-`PRAGMA foreign_keys = ON`. Запись со ссылкой на несуществующую строку
-отклоняется ошибкой `sqlite3.IntegrityError`.
+* связи «многие к одному» – `ForeignKey` с `related_name`;
+* «многие ко многим» между `Progress` и `Theme` – `ManyToManyField` с
+  `through="CompletedTheme"`: у связи есть собственное поле (дата отметки);
+* ограничения уникальности: пара `(course, number)` в `Theme`, пара
+  `(user, course)` в `Progress` – только для активных записей (условное
+  ограничение, ПР11), пара `(progress, theme)` в `CompletedTheme`;
+* абстрактная модель `homepage.models.TimeStampedModel` (`created_at` с
+  `auto_now_add`, `updated_at` с `auto_now`) наследуется моделями `User`,
+  `Course`, `Theme`, `Progress`; своей таблицы у неё нет;
+* первичные ключи – автоматические `id` (`BigAutoField`);
+* у `Progress` есть методы `mark_completed(theme, day)` (создаёт отметку,
+  повторный вызов ничего не меняет) и `unmark_completed(theme)`; у
+  менеджеров – готовые выборки: `Course.objects.search()`,
+  `Course.objects.not_started_by()`, `Progress.objects.with_stats()`.
 
-### 4.3. Файлы и модули слоя базы данных
+Поведение при удалении (`on_delete`):
 
-| Файл | Назначение |
-|---|---|
-| `sql/schema.sql` | команды `CREATE TABLE IF NOT EXISTS` (можно выполнять повторно) |
-| `sql/queries.sql` | 22 проверенных SQL-запроса проекта с комментариями |
-| `db/database.py` | `get_connection()`, `connect()`, `create_schema()`; `python -m db.database` показывает базу и число записей |
-| `db/import_json.py` | перенос данных из JSON в SQLite с проверкой полноты |
-| `db/queries.py` | загрузка запросов из `queries.sql` по имени, `fetch_all()`, `fetch_one()`, отметка темы пройденной |
-| `data/tracker.sqlite` | файл базы данных |
+| Связь | Правило | Почему |
+|---|---|---|
+| `Progress.user`, `Progress.course` | `PROTECT` | пока есть прогресс, студента и курс удалить нельзя: история не теряется |
+| `CompletedTheme.theme` | `PROTECT` | тему с отметками удалить нельзя |
+| `CompletedTheme.progress` | `CASCADE` | отметки – часть прогресса и удаляются вместе с ним |
+| `Theme.course` | `CASCADE` | тема без курса не существует (если на неё нет отметок) |
 
-`get_connection()` настраивает соединение: включает проверку внешних
-ключей и устанавливает `conn.row_factory = sqlite3.Row`. Благодаря этому к
-полям результата обращаются по именам: `row["name"]` в Python и
-`{{ row.name }}` в шаблоне, а не по номеру столбца. Шаблон не зависит от
-порядка полей в запросе.
-
-### 4.4. Создание базы и перенос данных из JSON
-
-Команды для PowerShell из корня проекта:
+### 4.3. Миграции
 
 ```text
-python -m db.import_json
-python -m db.database
+python manage.py makemigrations accounts catalog progress
+python manage.py showmigrations
+python manage.py sqlmigrate catalog 0001
+python manage.py migrate
+python manage.py makemigrations --check
 ```
 
-Первая команда создаёт файл базы, выполняет `sql/schema.sql` и переносит
-данные из `data/users.json`, `data/courses.json`, `data/progress.json`.
-Вторая показывает путь к файлу, состояние проверки внешних ключей и число
-записей в таблицах. Для текущих данных: `users` – 2, `courses` – 2,
-`themes` – 9, `progress` – 3, `completed_themes` – 6.
+`makemigrations` создаёт файлы `*/migrations/0001_initial.py` по моделям, но
+базу не меняет; `migrate` применяет их и создаёт таблицы; `sqlmigrate`
+показывает SQL миграции без выполнения; `makemigrations --check` сообщает,
+если модели изменились, а миграция не создана. Файлы миграций хранятся в Git.
 
-Как преобразуются данные: словарь курсов с вложенными списками тем
-превращается в строки таблиц `courses` и `themes` (у темы появляется
-`course_id`); список `completed_theme_ids` превращается в строки
-`completed_themes`, а номер темы в курсе заменяется глобальным
-`themes.id` подзапросом по паре `(course_id, number)`.
-
-Порядок импорта важен из-за внешних ключей: сначала `users` и `courses`,
-затем `themes` и `progress`, в конце `completed_themes`. Иначе SQLite
-отклонит запись, которая ссылается на ещё не существующую строку.
-
-Проверка полноты: после импорта скрипт сравнивает число записей в каждой
-таблице с содержимым JSON (`verify_import()`). Если записей меньше или
-больше, импорт отменяется (`rollback`) с сообщением о том, в какой
-таблице расхождение. Ссылка на несуществующую тему в `progress.json` тоже
-останавливает импорт.
-
-Повторный запуск:
-
-* схема безопасна для повторного выполнения благодаря `IF NOT EXISTS`;
-* если база уже содержит данные, `python -m db.import_json` отказывается
-  их перезаписывать и сообщает об этом;
-* `python -m db.import_json --reset` заменяет данные в базе данными из JSON
-  (отметки, сделанные в вебе, при этом удаляются).
-
-Создать базу вручную (как в методичке): `python -c "import sqlite3;
-sqlite3.connect('data/tracker.sqlite').close()"`, затем выполнить схему
-через `executescript()`; скрипт `db.import_json` делает всё это сам.
-
-### 4.5. SQL-запросы проекта
-
-Все запросы лежат в `sql/queries.sql`. Перед каждым запросом стоит строка
-`-- name: имя` и комментарий с назначением; приложение загружает запросы из
-этого файла по имени (`db/queries.py`), поэтому текст SQL существует в
-одном месте и не расходится с проверенным в SQLite CLI.
-
-Проверка запроса в SQLite CLI (из корня проекта):
+### 4.4. Перенос данных из базы ПР7
 
 ```text
-sqlite3 data/tracker.sqlite
-sqlite> .parameter set ?1 1
-sqlite> SELECT id, name FROM courses WHERE id = ?;
+python db/inspect_source_db.py
+python db/import_sqlite_to_orm.py
 ```
 
-| № | Имя запроса | Вид | Что делает | Страница |
-|---|---|---|---|---|
-| 1 | `students_list` | SELECT | список студентов | вход, поиск курсов |
-| 2 | `courses_latest` | SELECT, ORDER BY, LIMIT | последние курсы | главная |
-| 3 | `user_by_id` | WHERE | студент по id | все страницы (меню) |
-| 4 | `course_by_id` | WHERE | курс по id | курс, тема |
-| 5 | `theme_in_course` | WHERE (два условия) | тема по курсу и номеру | тема |
-| 6 | `progress_for_user_course` | WHERE (два условия) | прогресс студента по курсу | отметка темы |
-| 7 | `theme_completed_by` | JOIN трёх таблиц | кто прошёл тему | тема |
-| 8 | `theme_statuses` | LEFT JOIN, CASE | темы курса со статусом | курс, карточка прогресса |
-| 9 | `progress_list` | JOIN, COUNT, GROUP BY | студент, курс и процент | список прогресса |
-| 10 | `progress_by_id` | JOIN, COUNT, GROUP BY, WHERE | карточка прогресса | карточка прогресса |
-| 11 | `student_progress` | JOIN, COUNT, GROUP BY, WHERE | курсы студента и процент | «Мои курсы» |
-| 12 | `courses_overview` | LEFT JOIN, COUNT(DISTINCT), GROUP BY | курсы с числом тем и студентов | список курсов |
-| 13 | `courses_not_started` | NOT IN, GROUP BY, HAVING | курсы, которые студент не начал | поиск курсов, «Мои курсы» |
-| 14 | `popular_courses` | JOIN, GROUP BY, HAVING | курсы с числом студентов не меньше N | статистика |
-| 15 | `totals_counts` | COUNT | общее число курсов, тем, студентов | главная, статистика |
-| 16 | `marks_summary` | COUNT(*), COUNT(столбец) | отметки и отметки с датой | статистика |
-| 17 | `themes_stats` | MIN, MAX, AVG, SUM | число тем в курсах | статистика |
-| 18 | `course_students_stats` | LEFT JOIN, GROUP BY | студенты и отметки по курсам | статистика |
-| 19 | `student_activity_stats` | LEFT JOIN, GROUP BY | курсы и отметки по студентам | статистика |
-| 20 | `progress_ensure` | INSERT OR IGNORE | создать прогресс | отметка темы |
-| 21 | `theme_mark_completed` | INSERT OR IGNORE | отметить тему | отметка темы |
-| 22 | `table_counts` | COUNT, UNION ALL | записи в таблицах | импорт, `db.database` |
+* `db/inspect_source_db.py` показывает таблицы, столбцы и число записей
+  исходной базы (только чтение);
+* `db/import_sqlite_to_orm.py` проверяет ссылки в исходной базе и переносит
+  данные через ORM одной транзакцией в порядке «студенты, курсы → темы →
+  прогресс → отметки». Идентификаторы сохраняются, поэтому связи остаются
+  прежними; даты `YYYY-MM-DD` превращаются в `date`, `NULL` остаётся пустым.
+  Скрипт можно запускать повторно: `update_or_create()` обновляет записи
+  с теми же ключами и не создаёт дубликатов. В конце сравнивается число
+  записей: 2 студента, 2 курса, 9 тем, 3 записи о прогрессе, 6 отметок.
 
-Запросов каждого вида не менее двух: выборка списков (1, 2, 15, 16),
-фильтрация `WHERE` (3–6), соединение `JOIN` (7–12, 14), агрегатные функции
-(9–12, 15–19), группировка `GROUP BY` (9–14, 18, 19), фильтрация групп
-`HAVING` (13, 14).
+Второй способ наполнения базы – fixture (`dumpdata` / `loaddata`):
 
-Различие `WHERE` и `HAVING`: `WHERE` отбирает отдельные записи до
-группировки, `HAVING` – группы после неё. `LEFT JOIN` в запросах 8, 12, 18,
-19 сохраняет строки без пары (курс без студентов, тема без отметки), поэтому
-вместо исчезновения строки в результате получается `0`. Результат без
-строк (например, нет подходящих курсов) – корректный ответ, а не ошибка.
+```text
+python manage.py loaddata tracker.json
+python manage.py dumpdata accounts catalog progress --indent 2 -o fixtures/tracker.json
+```
 
-### 4.6. Параметризованные запросы
+Файл `fixtures/tracker.json` используют и тесты.
 
-Значения (идентификатор из адреса, студент и порог из формы) передаются
-запросу отдельно от его текста через знак `?`:
+### 4.5. ORM-запросы проекта
+
+| № | Выражение | Где используется | Что показывает |
+|---|---|---|---|
+| 1 | `Course.objects.order_by("-id")[:3]` | главная | сортировка, срез (`LIMIT`) |
+| 2 | `get_object_or_404(Course, pk=course_id)` | страницы курса, темы | получение объекта, 404 |
+| 3 | `Theme.objects.get(course=course, number=theme_id)` | отметка темы | `get()` по двум условиям, `DoesNotExist` |
+| 4 | `Theme.objects.filter(course=course).order_by("number")` | страница курса | фильтр по одному условию |
+| 5 | `Progress.objects.filter(user_id=...)`, `.filter(course_id=...)` | список прогресса | фильтры по нескольким условиям |
+| 6 | `.filter(Q(user__name__icontains=q) \| Q(course__name__icontains=q))` | список прогресса | поиск по нескольким полям, поля связанных моделей |
+| 7 | `.filter(percent__gte=100)` / `percent__lt=100` | список прогресса | фильтр по вычисляемому полю |
+| 8 | `Course.objects.exclude(progresses__user=user)` | «не начатые» курсы | `exclude()` по обратной связи |
+| 9 | `Course.objects.search(q)`: `Q(name__icontains=q) \| Q(pk__in=Theme...values("course_id"))` | список курсов | поиск по строке и по темам (подзапрос) |
+| 10 | `User.objects.filter(name__iexact=name).first()` | вход | поиск без учёта регистра |
+| 11 | `order_by(*SORT_FIELDS[sort])` | список прогресса | сортировка по нескольким полям из разрешённого словаря |
+| 12 | `Progress.objects.select_related("user", "course")` | карточка прогресса | связанные объекты одним запросом |
+| 13 | `.annotate(user_name=F("user__name"), ...).values(...)` | список прогресса | `annotate`, `F`, `values()` |
+| 14 | `CompletedTheme.objects.filter(theme=theme).values_list("progress__user__name", flat=True)` | страница темы | поле через две связи |
+| 15 | `themes.annotate(completed=Exists(CompletedTheme.objects.filter(..., theme=OuterRef("pk"))))` | курс, прогресс | `Exists` и `OuterRef` |
+| 16 | `Progress.objects.with_stats()`: `Count(..., distinct=True)`, `Round`, `NullIf`, `Coalesce` | списки прогресса, «Мои курсы» | процент прохождения |
+| 17 | `annotate_counts(Course.objects...)` | список курсов | `Count` по двум связям, курсы без тем и студентов сохраняются |
+| 18 | `CompletedTheme.objects.aggregate(Count("pk"), Count("completed_at"))` | статистика | `aggregate`, `COUNT(*)` и `COUNT(поле)` |
+| 19 | `Course.objects.annotate(n=Count("themes")).aggregate(Min, Max, Avg, Sum)` | статистика | агрегат по аннотации |
+| 20 | `Course.objects.annotate(students_count=Count("progresses")).filter(students_count__gte=N)` | статистика | группировка с порогом (`HAVING`) |
+| 21 | `Paginator(progresses, per_page).get_page(page)` | список прогресса | пагинация |
+| 22 | `Progress.objects.get_or_create(...)`, `CompletedTheme.objects.get_or_create(...)` | отметка темы | создание записей |
+| 23 | `Progress.objects.filter(...).delete()`, `unmark_completed()` | модель, shell | удаление |
+| 24 | `Model.objects.count()`, `.exists()` | главная, статистика, тема | подсчёт, проверка наличия |
+
+Обработка ошибок: параметры страниц проверяются (`parse_int` отбрасывает
+нечисла и числа, не помещающиеся в `INTEGER` SQLite); сортировка и размер
+страницы выбираются только из разрешённых значений, поэтому произвольный
+текст из адреса в `order_by()` не попадает; `Paginator.get_page()` не падает
+на неверном номере страницы; пустые результаты показываются сообщением.
+
+Поиск без учёта регистра для кириллицы: встроенный `LIKE` в SQLite
+различает регистр у кириллицы, поэтому `icontains`/`iexact` по умолчанию не
+нашли бы «анна» среди «Анна». Модуль `homepage/sqlite_like.py` подменяет
+функцию `like()` в каждом новом соединении (подключается в
+`HomepageConfig.ready()`), после чего обычные «i»-операции ORM работают
+для любых букв.
+
+### 4.6. Проверка в Django shell
+
+```text
+python manage.py shell
+```
 
 ```python
-conn.execute(QUERIES["courses_not_started"], (student_id, min_themes))
+from accounts.models import User
+from catalog.models import Course, Theme
+from progress.models import CompletedTheme, Progress
+
+student = User.objects.create(name="Пётр", email="petr@example.com")  # создание
+student.email = "new@example.com"; student.save()                     # изменение
+student.delete()                                                      # удаление
+
+Course.objects.filter(name__icontains="go")          # фильтр
+Course.objects.get(pk=1).themes.all()                # обратная связь
+progress = Progress.objects.select_related("user", "course").get(pk=1)
+progress.user.name, progress.course.name             # прямая связь
+Progress.objects.get(pk=1).completed_themes.all()    # многие ко многим
 ```
 
-Склеивание строк и f-строки для подстановки значений не используются
-(это проверяет тест `test_queries_use_parameters_not_string_building`).
-Значение никогда не становится частью SQL, поэтому строка вида
-`1; DROP TABLE users` не может изменить запрос – она просто не совпадает
-ни с одним идентификатором.
+## 5. Административная панель и доработка моделей (ПР10)
 
-### 4.7. Сравнение с JSON-хранилищем
+В ПР10 проект Roomly из методички перенесён на предметную область
+трекера: помещение (Room) – курс (`Course`), бронирование (Booking) –
+прогресс студента (`Progress`), пользователь – студент (`User`).
 
-JSON-файлы ПР1–ПР6 сохранены: консольная версия и скрипт импорта работают с
-ними. Операции над данными соответствуют друг другу так:
+### 5.1. Административная панель
 
-| JSON и Python | SQLite |
+Адрес `/admin/`. Суперпользователь создаётся командой
+`python manage.py createsuperuser` (пароль в проекте не хранится).
+Язык интерфейса – русский (`LANGUAGE_CODE = "ru-RU"`), названия
+приложений заданы через `AppConfig.verbose_name` («Студенты», «Каталог
+курсов», «Прогресс обучения»), названия моделей и полей – через
+`verbose_name`, заголовки сайта – в `homepage/admin.py`.
+
+| Модель | Настройки `ModelAdmin` |
 |---|---|
-| JSON-файл | база данных |
-| объект Python | запись таблицы |
-| поле объекта | столбец |
-| список объектов | результирующая выборка |
-| поиск в Python | `WHERE` |
-| сортировка в Python | `ORDER BY` |
-| часть списка | `LIMIT` и `OFFSET` |
-| подсчёт в Python | агрегатные функции |
-| группировка в Python | `GROUP BY` |
+| `User` | `list_display` (имя, email, число курсов, дата), поиск по имени и email, фильтр по дате, `ordering`, `list_per_page`, inline «Прогресс» (`TabularInline`, без удаления, со ссылкой на запись) |
+| `Course` | столбцы с числом тем и студентов (аннотации в `get_queryset()`), `list_editable` для длительности, поиск по названию курса и тем, фильтры по `is_long` и дате, `readonly_fields` (`slug`, `is_long`), inline тем и прогресса, столбец «Страница на сайте», ссылка «Смотреть на сайте» через `get_absolute_url()` |
+| `Theme` | поиск по названию, тексту и курсу, фильтр по курсу, `list_select_related`, `autocomplete_fields` |
+| `Progress` | столбцы (студент, курс, статус, процент), фильтры по статусу, курсу и дате, поиск по студенту и курсу, `date_hierarchy`, `list_select_related`, `autocomplete_fields`, inline пройденных тем, массовые действия «Прекратить» и «Возобновить» |
 
-Преимущества базы: данные не загружаются целиком при каждом запросе;
-отбор, сортировка и подсчёты выполняются там, где данные хранятся;
-ограничения (`PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`) не дают
-записать несогласованные данные; несколько таблиц объединяются `JOIN`.
+Ограничения. Админ-панель не заменяет бизнес-правила: проверку «тема
+принадлежит курсу прогресса» выполняет `CompletedTheme.clean()` (она
+работает и в формах админки), а запрет удаления связанных данных – `PROTECT`
+в моделях. Права доступа (`view/add/change/delete`) настраиваются группами
+в самой панели; ограничения `readonly_fields` действуют только на формы
+админки.
 
-Важно: после ПР7 веб-приложение пишет только в SQLite, а консольная версия
-(ПР3) – только в JSON. Эти хранилища не синхронизируются. JSON считается
-исходными данными, перенесёнными в базу; общая работа консоли и веба с одной
-базой появится при переходе на Django ORM.
+### 5.2. Статусы прогресса (`TextChoices`)
 
-## 5. Веб-интерфейс
+`Progress.Status`: `ACTIVE` («В процессе»), `COMPLETED` («Завершено»),
+`DROPPED` («Прекращено»). В базе хранится код (`active`, `completed`,
+`dropped`), в интерфейсе – подпись (`get_status_display`).
 
-Каждая view-функция открывает соединение с SQLite, выполняет запросы из
-`sql/queries.sql`, собирает словарь контекста и вызывает `render()`:
+* `ProgressQuerySet` (`progress/models.py`) содержит `active()`,
+  `dropped()`, `completed()`, `started_on(day)` (аналог `for_date()`) и
+  `with_stats()`; `ProgressManager` передаёт их в `Progress.objects`;
+* `Progress.sync_status()` приводит статус в соответствие с отметками:
+  пройдены все темы – `COMPLETED`, иначе `ACTIVE` (вызывается из
+  `mark_completed()` и `unmark_completed()`); `drop()` прекращает прогресс,
+  `resume()` возобновляет; запись и отметки при этом не удаляются;
+* `Course.objects.available_for(student)` – курсы, которые студент может
+  начать: исключаются курсы с активным или завершённым прогрессом,
+  прекращённый прогресс курс не блокирует (аналог свободных помещений);
+* статистика (`/progress/statistics/`) считает записи по статусам через
+  `aggregate(Count("id", filter=Q(status=...)))`, список прогресса фильтруется
+  по статусу вместе с поиском, сортировкой и пагинацией.
+
+Булева поля «отменено» в проекте не было, поэтому миграция данных
+`progress/migrations/0003_migrate_progress_statuses.py` выводит статус из
+отметок: прогресс, где пройдены все темы курса, становится «Завершено»,
+остальные – «В процессе». Обратная операция – `RunPython.noop`.
+
+### 5.3. Slug и `get_absolute_url()`
+
+* поле `Course.slug` (`SlugField`, `unique=True`, `editable=False`)
+  формируется в `Course.save()`: `unidecode()` транслитерирует название,
+  `slugify()` приводит его к виду для URL, в конец дописывается первичный
+  ключ (`razrabotka-na-python-1`); при переименовании курса адрес не
+  меняется;
+* миграции: `catalog/0002` добавляет поле, `0003` заполняет его у
+  существующих курсов (`RunPython`), `0004` включает уникальность;
+* маршруты `/courses/<slug:slug>/`, `/courses/<slug:slug>/themes/<int:theme_id>/`
+  и `.../complete/`; `Course.get_absolute_url()` строит адрес через
+  `reverse("catalog:course_detail", kwargs={"slug": ...})`; шаблоны используют
+  `{{ course.get_absolute_url }}` или `{% url ... course.slug ... %}`;
+* старые адреса `/courses/<число>/` и `/courses/<число>/themes/<число>/`
+  перенаправляют (301) на новые, поэтому ссылки не ломаются;
+* несуществующий slug даёт страницу 404 через `get_object_or_404()`.
+
+### 5.4. Вычисляемое поле `GeneratedField`
+
+`Course.duration_hours` – длительность курса в часах (подсказка
+`help_text`), `Course.is_long` – признак «длинный курс» (не менее 40 часов):
+
+```python
+is_long = models.GeneratedField(
+    expression=Case(
+        When(duration_hours__gte=40, then=Value(True)),
+        default=Value(False),
+        output_field=models.BooleanField(),
+    ),
+    output_field=models.BooleanField(),
+    db_persist=True,
+)
+```
+
+`db_persist=True` означает, что значение вычисляет и хранит сама база
+данных (в SQLite – сохраняемый генерируемый столбец, нужна версия SQLite
+3.31+); при изменении `duration_hours` оно пересчитывается. Перенесённые курсы получают длительность по умолчанию (20 ч); в
+тестовой базе и fixture – 30 и 60 ч. Поле нельзя
+редактировать вручную, после сохранения значение читают через
+`refresh_from_db()`.
+
+### 5.5. Контекстный процессор
+
+`homepage.context_processors.site_info` возвращает `site_name` и
+`courses_total` и подключён в `TEMPLATES[0]["OPTIONS"]["context_processors"]`.
+Значения выводятся в подвале `templates/base.html` на всех страницах.
+В отличие от `context` в `view`, процессор срабатывает при каждом `render()`
+и не требует повторения кода в представлениях.
+
+### 5.6. Django Debug Toolbar и анализ SQL
+
+Панель подключается в `tracker/settings.py` только при `DEBUG = True` и
+если пакет установлен (`pip install django-debug-toolbar`): приложение
+`debug_toolbar`, `DebugToolbarMiddleware`, `INTERNAL_IPS = ["127.0.0.1"]`,
+маршрут `__debug__/` (см. `tracker/urls.py`). Для проверки откройте страницу
+в браузере и вкладку SQL справа.
+
+Ожидаемая картина по страницам:
+
+| Страница | Запросы |
+|---|---|
+| `/progress/` | один запрос `COUNT(*)` (пагинатор), один запрос текущей страницы со `JOIN` (значения `user_name` и `course_name` получены через `annotate(F())` и `values()`, поэтому `select_related()` не нужен), запросы для списков в форме фильтра и общий запрос процессора на число курсов |
+| `/progress/<id>/` | один запрос карточки с `select_related("user", "course")` – соединения с таблицами студента и курса, затем один запрос тем с `Exists()` |
+| `/my/` | один запрос прогресса с `select_related("course")` и один запрос доступных курсов |
+
+Признак проблемы N+1 – одинаковые запросы, повторяющиеся для каждой строки.
+Число запросов контролируют тесты `tests/test_pr10.py`
+(`CaptureQueriesContext`): оно не растёт при увеличении числа записей.
+Скриншоты Debug Toolbar нужно сделать самостоятельно при запуске сервера.
+
+## 6. Формы Django (ПР11)
+
+Методичка написана на примере Roomly; в трекере «бронированию» соответствует
+запись о прогрессе (`Progress`: студент проходит курс), «помещению» – курс,
+«отмене» – прекращение записи (`Progress.drop()`).
+
+### 6.1. Формы проекта
+
+| Форма | Файл | Назначение |
+|---|---|---|
+| `ProgressFilterForm` (`forms.Form`) | `progress/forms.py` | фильтры, поиск, сортировка и размер страницы списка `/progress/` (данные из `request.GET`) |
+| `ProgressForm` (`forms.ModelForm`) | `progress/forms.py` | создание и редактирование записи о прогрессе (поля `user`, `course`, `start_date`) |
+| `CourseImageForm` (`forms.ModelForm`) | `catalog/forms.py` | загрузка и замена изображения курса |
+| `BootstrapForm`, `BootstrapModelForm` | `homepage/forms.py` | общие базовые классы: CSS-классы Bootstrap для всех полей |
+
+`Form` не связана с моделью и только проверяет данные, `ModelForm` строится
+по модели (`Meta.model`, `Meta.fields`) и умеет `save()`. Статус записи в
+`ProgressForm` не входит: его меняют методы модели, а не пользовательский
+ввод.
+
+### 6.2. Фильтрация через GET
+
+`progress_list()` создаёт `ProgressFilterForm(request.GET or None)`: без
+параметров форма не связана (`is_bound == False`), фильтры не применяются.
+Поля `q`, `student`, `course`, `status`, `start_date`, `sort`, `per_page`
+необязательны; `DateField`, `ModelChoiceField`, `ChoiceField` и
+`TypedChoiceField` проверяют тип, существование объекта и допустимость
+значения. Значения берутся только из `cleaned_data`; после неудачной
+проверки там остаются лишь корректные поля, поэтому ошибочное значение
+в запрос не попадает, а страница показывает сообщение и ошибки полей.
+GET используется потому, что фильтр ничего не изменяет, а адрес можно
+сохранить и отправить. Номер страницы (`page`) в форму не входит.
+
+### 6.3. Создание и редактирование (ModelForm)
+
+* `/progress/create/`: GET показывает пустую форму с начальной датой
+  (сегодня) и выбранным вошедшим студентом, POST проверяет данные,
+  вызывает `form.save()` и перенаправляет на карточку записи (при ошибке
+  форма показывается снова с введёнными значениями);
+* `/progress/<id>/edit/`: запись передаётся как `instance`, поэтому форма
+  заполнена текущими значениями, а `save()` обновляет эту же строку;
+  редактировать можно только активные записи (`Progress.objects.active()`
+  и `get_object_or_404()`), для остальных и несуществующих – 404;
+* подписи, подсказки и виджеты заданы в `Meta` (`labels`, `help_texts`,
+  `widgets`, `error_messages`); дата выводится виджетом `type="date"`.
+
+### 6.4. Валидация
+
+| Способ | Где | Что проверяет |
+|---|---|---|
+| Стандартная | поля формы | типы, обязательность, существование студента и курса, формат даты |
+| Валидатор-функция | `validate_not_too_far` | дата начала не позже чем через год |
+| `clean_start_date()` | `ProgressForm` | дата не в прошлом (для новой записи или при изменении даты) |
+| `clean()` | `ProgressForm` | у студента нет другой активной записи по этому курсу |
+| Ограничение БД | `UniqueConstraint(..., condition=Q(status="active"))` | то же правило на уровне базы |
+
+Проверка занятости: `Progress.objects.active().filter(user=..., course=...)`
+с `.exists()`; при редактировании сама запись исключается через
+`.exclude(pk=self.instance.pk)`, иначе она конфликтовала бы с собой.
+Прекращённые и завершённые записи курс не блокируют. `ValidationError`
+из `clean_<поле>()` относится к полю, из `clean()` – ко всей форме
+(`form.non_field_errors`); шаблон `includes/form_field.html` выводит подпись,
+подсказку и ошибки поля, `progress_form.html` – общие ошибки.
+
+### 6.5. Прекращение записи
+
+`/progress/<id>/drop/` принимает только POST (`@require_POST`): GET даёт
+405 и ничего не меняет. Представление находит активную запись, вызывает
+`progress.drop()` (меняет статус на «Прекращено») и возвращает к списку.
+Запись и отметки не удаляются, чтобы сохранить историю, а курс снова
+становится доступным студенту. Все формы содержат `{% csrf_token %}`;
+POST без токена получает 403. В списке и карточке кнопка «Прекратить»
+показывается только для активных записей.
+
+### 6.6. Изображение курса
+
+* `Course.image` – `ImageField(upload_to="courses/", blank=True, null=True)`,
+  нужна библиотека Pillow; миграция `catalog/0005_course_image.py`;
+* `MEDIA_URL = "/media/"`, `MEDIA_ROOT = BASE_DIR / "media"`, раздача файлов
+  при `DEBUG` – в `tracker/urls.py`;
+* `/courses/<slug>/image/`: форма с `enctype="multipart/form-data"`, в
+  представлении `CourseImageForm(request.POST, request.FILES, instance=course)`;
+* `CourseImageForm.clean_image()` ограничивает размер (2 МБ) и формат
+  (JPEG, PNG, WebP); при замене или очистке старый файл удаляется;
+* изображение показывается на странице курса через `course.image.url`;
+  загрузить файл можно и в админ-панели (`ImageField` даёт поле выбора
+  файла в карточке курса).
+
+### 6.7. Изменения модели Progress
+
+`Progress.start_date` (дата начала, по умолчанию сегодня) добавлена тремя
+миграциями: `0004` (поле без обязательности), `0005` (заполнение датой
+создания записи, миграция данных), `0006` (обязательное поле и замена
+безусловного `UniqueConstraint(user, course)` на условное для активных
+записей). Выбор записи для отметки темы – `Progress.objects.current_for()`.
+`ProgressQuerySet.started_on(day)` теперь фильтрует по дате начала.
+
+## 7. Предыдущая реализация на SQL (ПР7)
+
+Файлы `sql/schema.sql`, `sql/queries.sql`, `db/database.py`,
+`db/queries.py`, `db/import_json.py` остаются в проекте как предыдущая
+реализация предметной области (по требованию методических указаний ПР9).
+Представления их больше не используют. Исходная база ПР7 –
+`data/tracker.sqlite` – служит источником данных для переноса в ORM, а
+тесты `tests/test_db.py` проверяют SQL-слой на отдельной временной базе.
+
+## 8. Веб-интерфейс
+
+Каждая view-функция получает данные через ORM, собирает словарь контекста и
+вызывает `render()`. HTML в Python-коде не формируется:
 
 ```text
-SQLite → SQL-запрос → sqlite3 → view → контекст → шаблон Django → HTML
+SQLite → ORM → view → контекст → шаблон Django → HTML
 ```
-
-HTML в Python-коде не формируется. Страницы:
 
 | Адрес | View | Шаблон |
 |---|---|---|
 | `/` | `homepage.views.index()` | `homepage/index.html` |
-| `/courses/` | `catalog.views.course_list()` | `catalog/course_list.html` |
+| `/courses/` (параметр `q`) | `catalog.views.course_list()` | `catalog/course_list.html` |
 | `/courses/available/` | `catalog.views.available_courses()` | `catalog/available.html` |
-| `/courses/<int:course_id>/` | `catalog.views.course_detail()` | `catalog/course_detail.html` |
-| `/courses/<int:course_id>/themes/<int:theme_id>/` | `catalog.views.theme_detail()` | `catalog/theme_detail.html` |
-| `/courses/<int:course_id>/themes/<int:theme_id>/complete/` | `catalog.views.theme_complete()` (только POST) | – (редирект) |
+| `/courses/<slug:slug>/` | `catalog.views.course_detail()` | `catalog/course_detail.html` |
+| `/courses/<slug:slug>/themes/<int:theme_id>/` | `catalog.views.theme_detail()` | `catalog/theme_detail.html` |
+| `/courses/<slug:slug>/themes/<int:theme_id>/complete/` | `catalog.views.theme_complete()` (только POST) | – (редирект) |
 | `/progress/` | `progress.views.progress_list()` | `progress/progress_list.html` |
+| `/progress/create/` | `progress.views.progress_create()` (GET и POST) | `progress/progress_form.html` |
+| `/progress/<int:progress_id>/edit/` | `progress.views.progress_edit()` (GET и POST) | `progress/progress_form.html` |
+| `/progress/<int:progress_id>/drop/` | `progress.views.progress_drop()` (только POST) | – (редирект) |
+| `/courses/<slug:slug>/image/` | `catalog.views.course_image()` (GET и POST) | `catalog/course_image_form.html` |
 | `/progress/statistics/` | `progress.views.statistics()` | `progress/statistics.html` |
 | `/progress/<int:progress_id>/` | `progress.views.progress_detail()` | `progress/progress_detail.html` |
-| `/login/` | `accounts.views.login_view()` | `accounts/login.html` |
-| `/logout/` | `accounts.views.logout_view()` | – (редирект) |
-| `/my/` | `accounts.views.my_courses()` | `accounts/my_courses.html` |
+| `/login/`, `/logout/`, `/my/` | `accounts.views` | `accounts/login.html`, `accounts/my_courses.html` |
 
-В адресе тем `theme_id` – номер темы внутри курса (`themes.number`), а не
-идентификатор строки таблицы.
+В адресе тем `theme_id` – номер темы внутри курса (`Theme.number`), а не
+ключ строки таблицы.
 
-Навигация: «Главная | Курсы | Прогресс | Статистика» и ссылки входа. Поиск
-курсов доступен со страницы «Курсы» («Найти курсы для студента»). Все
-ссылки строятся через `{% url %}`.
+Список прогресса `/progress/` принимает параметры: `q` (поиск по студенту
+или курсу), `student`, `course`, `start_date` (дата начала), `status`
+(`all`, `active`, `completed`, `dropped`), `sort` (`id`, `student`, `course`, `percent`,
+`percent_asc`), `per_page` (2, 5 или 10) и `page`. Параметры читает
+форма `ProgressFilterForm` (раздел 6). Ссылки страниц строятся
+тегом `{% querystring %}` и сохраняют остальные параметры. Чтобы увидеть
+навигацию при малом числе записей, выберите «На странице: 2».
 
-Пользовательские сценарии, работающие с SQLite:
+Если курс, тема или прогресс не найдены, `get_object_or_404()` бросает
+`Http404`; страница показывает сообщение и код 404. Пустой результат – не
+ошибка: выводится сообщение из `{% empty %}`.
 
-1. список курсов с числом тем и студентов (`/courses/`);
-2. курс со списком тем и статусами для вошедшего студента;
-3. список прогресса и карточка прогресса с процентом;
-4. поиск курсов, которые выбранный студент ещё не начал, с условием на
-   минимальное число тем (`/courses/available/?student=1&min_themes=0`);
-5. статистика, в том числе популярные курсы с порогом
-   (`/progress/statistics/?min_students=2`);
-6. вход, «Мои курсы» и отметка темы пройденной (запись в базу).
+Авторизация упрощена: на `/login/` вводится имя студента (регистр и пробелы
+по краям не важны). Идентификатор хранится в сессии на подписанных cookie.
+Модель `accounts.User` – не модель аутентификации Django. Для
+управления данными служит `/admin/` (раздел 5.1).
 
-Если курс, тема или прогресс не найдены, страница показывает сообщение и
-возвращает код 404; для любых несуществующих адресов используется
-`handler404`. Пустой результат запроса (например, нет подходящих курсов) –
-не ошибка: страница показывает сообщение из ветки `{% empty %}`.
+## 9. Django Template Language
 
-### Вход по имени
+* базовый шаблон `templates/base.html`, включаемые шаблоны: навигация,
+  карточка курса, статус темы, индикатор процента и постраничная навигация
+  (`templates/includes/pagination.html`);
+* вошедший студент доступен как `current_user` (контекстный процессор);
+* шаблоны работают с объектами моделей (`{{ progress.user.name }}`,
+  `{{ course.pk }}`) и со словарями `values()` (`{{ row.user_name }}`);
+  доступ через точку одинаков;
+* циклы с `{% empty %}`, фильтры `length`, `default`, `join`,
+  `floatformat`, теги `{% url %}`, `{% querystring %}`, статика в
+  `homepage/static/homepage/`.
 
-Авторизация упрощена: на `/login/` вводится имя студента из таблицы `users`
-(регистр и пробелы по краям не важны, сравнение выполняется в Python, так
-как встроенные функции SQLite не приводят кириллицу к одному регистру).
-Идентификатор студента хранится в сессии на подписанных cookie, поэтому
-собственная база Django для входа не нужна. Встроенная модель
-`django.contrib.auth.User` не используется.
-
-## 6. Django Template Language
-
-* базовый шаблон `templates/base.html` с блоками `title` и `content`; все
-  страницы наследуют его через `{% extends %}`;
-* включаемые шаблоны: `includes/navigation.html`,
-  `catalog/includes/course_card.html`, `catalog/includes/theme_status.html`,
-  `progress/includes/progress_bar.html`;
-* данные передаются через контекст; вошедший студент доступен во всех
-  шаблонах как `current_user` (контекстный процессор
-  `homepage.context_processors.current_user`, запрос `user_by_id`);
-* циклы `{% for %}` с `{% empty %}`, условия `{% if %}`/`{% elif %}`;
-* фильтры `length`, `default`, `default_if_none`, `join`, `floatformat`;
-* именованные URL с пространствами имён (`catalog:course_detail`,
-  `progress:statistics` и т. д.);
-* статика в `homepage/static/homepage/`: `css/style.css`, `js/main.js`,
-  `img/logo.png`.
-
-Строки результата SQLite (`sqlite3.Row`) в шаблоне доступны по именам
-столбцов: `{{ course.themes_count }}`, `{{ progress.percent|floatformat:0 }}`.
-
-## 7. Структура проекта
+## 10. Структура проекта
 
 ```text
 vuz-frameworks/
-├── README.md
-├── requirements.txt
-├── pytest.ini
-├── pyrightconfig.json
-├── .flake8
+├── README.md, requirements.txt, pytest.ini, pyrightconfig.json, .flake8
 ├── manage.py
-├── main.py            – консольное приложение (ПР3)
-├── courses.py         – функции работы с курсами и прогрессом (консоль)
-├── storage.py         – загрузка и сохранение JSON (консоль)
-├── utils.py           – безопасный ввод для консоли
-│
-├── sql/               – SQL проекта (ПР7)
-│   ├── schema.sql     – создание таблиц
-│   └── queries.sql    – запросы проекта
-├── db/                – слой базы данных (ПР7)
-│   ├── database.py    – подключение к SQLite
-│   ├── import_json.py – перенос данных из JSON
-│   └── queries.py     – загрузка запросов и выполнение по имени
-├── data/
-│   ├── courses.json, users.json, progress.json – исходные данные (JSON)
-│   └── tracker.sqlite – база данных SQLite
-│
-├── templates/         – базовый шаблон и меню
-├── tracker/           – конфигурация Django-проекта
-├── homepage/          – главная, страница 404, общая статика
-│   ├── templates/homepage/, static/homepage/
-│   ├── context_processors.py – current_user для шаблонов
-│   ├── data.py        – вошедший студент, разбор параметров GET
-│   └── views.py
-├── accounts/          – вход, выход, «Мои курсы»
-├── catalog/           – курсы, темы, поиск курсов
-├── progress/          – прогресс и статистика
-│
-├── models/            – классы предметной области (ПР3)
-└── tests/
-    ├── conftest.py        – свежая временная база SQLite для каждого теста
-    ├── test_courses.py    – консольная часть (ПР3)
-    ├── test_web.py        – страницы (ПР5)
-    ├── test_login.py      – вход по имени
-    ├── test_themes.py     – темы и отметка пройденных (запись в SQLite)
-    ├── test_templates.py  – шаблоны, include, url, фильтры, статика (ПР6)
-    ├── test_db.py         – схема, ключи, импорт, запросы (ПР7)
-    └── test_sql_pages.py  – страницы поиска и статистики (ПР7)
+├── main.py, courses.py, storage.py, utils.py, models/ – консоль (ПР3)
+├── db.sqlite3         – база Django (создаётся, в Git не входит)
+├── fixtures/tracker.json – данные для loaddata и тестов
+├── sql/, db/          – SQL-слой ПР7
+│   ├── inspect_source_db.py    – инспекция исходной базы (ПР9)
+│   └── import_sqlite_to_orm.py – перенос данных в ORM (ПР9)
+├── data/              – JSON и исходная база ПР7 (tracker.sqlite)
+├── templates/         – базовый шаблон, меню, пагинация
+├── tracker/           – настройки Django
+├── homepage/          – главная, 404, TimeStampedModel, sqlite_like.py
+├── accounts/          – модель User, вход, «Мои курсы»
+├── catalog/           – модели Course и Theme, страницы курсов
+├── progress/          – модели Progress и CompletedTheme, прогресс, статистика
+│   (в каждом приложении: models.py, admin.py, migrations/)
+│   homepage/admin.py – заголовки админ-панели, context_processors.py
+└── tests/             – тесты (раздел 12)
 ```
 
 Приложение для курсов названо `catalog`, а не `courses`, потому что в корне
-проекта уже есть модуль `courses.py` (ПР3). Файлы `models.py`, `admin.py` в
-приложениях пока пустые. Не следует путать `models.py` приложений с пакетом
-`models/` (классы ПР3) и файл `data/tracker.sqlite` с `db.sqlite3`: второй –
-стандартная база Django из `settings.DATABASES`, в ПР7 она не используется
-для данных проекта.
+проекта уже есть модуль `courses.py` (ПР3). Не следует путать `models.py`
+приложений с пакетом `models/` (классы ПР3).
 
-## 8. Запуск приложения
+## 11. Запуск приложения
 
 Подготовка окружения (Windows):
 
@@ -452,61 +591,78 @@ py -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
 python manage.py migrate
-```
-
-База `data/tracker.sqlite` уже лежит в проекте. Чтобы создать её заново из
-JSON: `python -m db.import_json --reset`.
-
-Веб-версия:
-
-```text
+python db/import_sqlite_to_orm.py
+python manage.py createsuperuser
 python manage.py runserver
 ```
 
-После запуска открыть `http://127.0.0.1:8000/`. Консольная версия:
-`python main.py`.
+Загруженные изображения хранятся в каталоге `media/` (в Git он не входит,
+создаётся при первой загрузке); адрес файлов – `/media/...` (раздаёт сам
+Django при `DEBUG = True`).
 
-## 9. Тестирование и проверка качества
+Административная панель – `http://127.0.0.1:8000/admin/`.
+
+Адрес: `http://127.0.0.1:8000/`. Вместо переноса из базы ПР7 можно
+загрузить fixture: `python manage.py loaddata tracker.json`. Консольная
+версия: `python main.py`.
+
+## 12. Тестирование и проверка качества
 
 ```text
 python manage.py check
+python manage.py makemigrations --check
+python manage.py showmigrations
 pytest -v
 flake8 . --extend-exclude=venv
 autopep8 --diff -r --exclude=venv .
 pyright
 ```
 
-Каждый тест работает с временной копией JSON и свежей временной базой SQLite,
-созданной из `sql/schema.sql` и импортом из JSON, поэтому настоящие файлы
-данных тесты не меняют.
+Тесты (`tests/`): `test_models.py` – поля, связи, ограничения, `on_delete`,
+миграции; `test_orm_queries.py` – запросы, поиск, сортировка, агрегаты,
+пагинация, неверные параметры; `test_orm_migration.py` – перенос данных,
+поиск по кириллице; `test_orm_pages.py`, `test_templates.py`, `test_web.py`,
+`test_login.py`, `test_themes.py` – страницы и сценарии ПР5–ПР7;
+`test_pr11.py` – формы, валидация, отмена, CSRF, загрузка изображения;
+`test_pr10.py` – админ-панель, статусы, slug, `GeneratedField`,
+процессор, число SQL-запросов; `test_db.py` – SQL-слой ПР7; `test_courses.py` – консоль. Каждый тест
+работает с тестовой базой, загруженной из `fixtures/tracker.json`, и откатывает
+изменения; настоящие `db.sqlite3` и `data/tracker.sqlite` не затрагиваются.
 
-## 10. Git
+## 13. Git
 
-Коммиты ПР7 начинаются с метки `PR7:`:
+Коммиты ПР11 начинаются с метки `PR11:`:
 
 ```text
+git status
 git add .
-git commit -m "PR7: add SQLite database and SQL queries"
+git commit -m "PR11: исходное состояние проекта перед добавлением форм"   # до изменений
+git commit -m "PR11: форма фильтрации списка прогресса"
+git commit -m "PR11: создание и редактирование прогресса через ModelForm"
+git commit -m "PR11: прекращение записи, загрузка изображения курса"
+git commit -m "PR11: тесты и README"
 ```
 
-## 11. Текущий этап разработки
+Перед коммитом выполните проверки раздела 12. В Git входят файлы
+миграций, но не `db.sqlite3`, `media/`, резервные копии базы и виртуальное
+окружение. Коммиты ПР9 и ПР10 имели метки `PR9:` и `PR10:`.
 
-На ПР7 данные проекта перенесены из JSON в базу данных SQLite:
+## 14. Текущий этап разработки
 
-* создана база `data/tracker.sqlite`, таблицы созданы командами из
-  `sql/schema.sql`;
-* данные перенесены из JSON скриптом `db/import_json.py` с проверкой полноты;
-* SQL-запросы сохранены в `sql/queries.sql`;
-* Django-представления получают данные из SQLite через `sqlite3` и
-  `sqlite3.Row`, передают их в существующие шаблоны через контекст;
-* страницы списка курсов, прогресса, поиска курсов, «Мои курсы» и
-  статистики работают с базой данных; тема отмечается пройденной записью в
-  базу.
+В ПР9 проект переведён на Django ORM: описаны модели и связи, созданы и
+применены миграции, данные перенесены из базы ПР7 без потери связей,
+представления получают данные через ORM, реализованы поиск, фильтрация,
+сортировка, агрегирование и постраничный вывод списка прогресса.
+Страницы и пользовательские сценарии ПР5–ПР7 сохранены.
 
-Реализовано ранее: Django-проект и четыре приложения (ПР5), шаблоны,
-include, фильтры, статические файлы и именованные URL (ПР6), консольная
-версия с JSON (ПР3).
+В ПР10 настроена административная панель, прогресс получил статусы
+(`TextChoices`) с миграцией данных, курсы – slug и вычисляемое поле
+`is_long`, добавлены контекстный процессор и Django Debug Toolbar.
+Ограничения: проверка Debug Toolbar выполняется вручную в браузере;
+админ-панель не заменяет бизнес-правила модели.
 
-На следующих практических работах база данных будет подключена к Django с
-использованием Django ORM, будут добавлены формы, настоящая аутентификация,
-API, контейнеризация и CI/CD.
+В ПР11 добавлены формы Django: фильтрация, создание и редактирование
+записи о прогрессе с проверкой даты и занятости, прекращение записи через
+POST и загрузка изображения курса. Ограничение: в проекте нет разграничения
+прав – формы доступны всем посетителям, а вход по имени (без пароля)
+используется только для подстановки студента.

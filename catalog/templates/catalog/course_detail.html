@@ -1,46 +1,51 @@
 {% extends "base.html" %}
 
 {% block title %}
-    {% if course %}
-        {{ course.name }} – Трекер обучения
-    {% else %}
-        Курс не найден – Трекер обучения
-    {% endif %}
+    {{ course.name }} – Трекер обучения
 {% endblock %}
 
 {% block content %}
-    {% if course %}
-        <div class="card">
-            <div class="card-body">
-                <h1 class="card-title h4">{{ course.name }}</h1>
-                <p class="card-text">
-                    <strong>ID:</strong> {{ course.id }}
-                </p>
-                <p class="card-text">
-                    Темы курса (всего: {{ themes|length }}):
-                </p>
-                <ul class="list-group mb-3">
-                    {% for theme in themes %}
-                        <li class="list-group-item d-flex justify-content-between">
-                            <a href="{% url 'catalog:theme_detail' course.id theme.number %}">
-                                {{ theme.name }}
-                            </a>
-                            {% if current_user %}
-                                {% include "catalog/includes/theme_status.html" with completed=theme.completed %}
-                            {% endif %}
-                        </li>
-                    {% empty %}
-                        <li class="list-group-item">
-                            В курсе пока нет тем.
-                        </li>
-                    {% endfor %}
-                </ul>
-            </div>
+    <div class="card">
+        <div class="card-body">
+            <h1 class="card-title h4">{{ course.name }}</h1>
+            {% if course.image %}
+                <img src="{{ course.image.url }}"
+                     alt="{{ course.name }}"
+                     class="img-fluid mb-3 course-image">
+            {% else %}
+                <p class="text-muted">Изображение не загружено.</p>
+            {% endif %}
+            <p>
+                <a href="{% url 'catalog:course_image' course.slug %}"
+                   class="btn btn-sm btn-outline-primary">
+                    {% if course.image %}Заменить изображение{% else %}Загрузить изображение{% endif %}
+                </a>
+            </p>
+            <p class="card-text">
+                <strong>ID:</strong> {{ course.pk }}
+                · длительность: {{ course.duration_hours }} ч
+            </p>
+            <p class="card-text">
+                Темы курса (всего: {{ themes|length }}):
+            </p>
+            <ul class="list-group mb-3">
+                {% for theme in themes %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <a href="{% url 'catalog:theme_detail' course.slug theme.number %}">
+                            {{ theme.name }}
+                        </a>
+                        {% if current_user %}
+                            {% include "catalog/includes/theme_status.html" with completed=theme.completed %}
+                        {% endif %}
+                    </li>
+                {% empty %}
+                    <li class="list-group-item">
+                        В курсе пока нет тем.
+                    </li>
+                {% endfor %}
+            </ul>
         </div>
-    {% else %}
-        <h1 class="text-danger">Курс не найден</h1>
-        <p>Курс с указанным идентификатором отсутствует.</p>
-    {% endif %}
+    </div>
     <a
         href="{% url 'catalog:course_list' %}"
         class="btn btn-outline-secondary mt-3"

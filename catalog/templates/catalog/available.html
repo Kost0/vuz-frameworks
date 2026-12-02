@@ -14,8 +14,8 @@
                 <option value="">– выберите студента –</option>
                 {% for item in students %}
                     <option
-                        value="{{ item.id }}"
-                        {% if item.id == student_id %}selected{% endif %}
+                        value="{{ item.pk }}"
+                        {% if item.pk == student_id %}selected{% endif %}
                     >
                         {{ item.name }}
                     </option>
@@ -50,7 +50,7 @@
         <ul class="list-group mb-3">
             {% for course in courses %}
                 <li class="list-group-item d-flex justify-content-between">
-                    <a href="{% url 'catalog:course_detail' course.id %}">
+                    <a href="{{ course.get_absolute_url }}">
                         {{ course.name }}
                     </a>
                     <span class="badge bg-secondary">

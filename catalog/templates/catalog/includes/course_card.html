@@ -10,7 +10,7 @@
             Студентов: {{ course.students_count }}
         </p>
         <a
-            href="{% url 'catalog:course_detail' course.id %}"
+            href="{{ course.get_absolute_url }}"
             class="btn btn-primary"
         >
             Подробнее

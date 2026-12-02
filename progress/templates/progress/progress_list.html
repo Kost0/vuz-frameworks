@@ -6,16 +6,63 @@
 
 {% block content %}
     <h1>Прогресс</h1>
+
+    <form method="get" class="mb-4">
+        {% if form.errors %}
+            <div class="alert alert-danger" role="alert">
+                Проверьте параметры фильтрации: некорректные значения
+                не применены.
+            </div>
+        {% endif %}
+        <div class="row g-3">
+            {% for field in form %}
+                <div class="col-md-3">
+                    {% include "includes/form_field.html" %}
+                </div>
+            {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary">Найти</button>
+        <a href="{% url 'progress:progress_list' %}"
+           class="btn btn-outline-secondary">
+            Сбросить
+        </a>
+        <a href="{% url 'progress:progress_create' %}"
+           class="btn btn-success">
+            Новая запись
+        </a>
+    </form>
+
     <p>
-        Всего записей о прогрессе: {{ progresses|length }}
+        Всего записей о прогрессе: {{ page_obj.paginator.count }}
     </p>
-    <ul class="list-group">
+    <ul class="list-group mb-3">
         {% for progress in progresses %}
             <li class="list-group-item">
                 <a href="{% url 'progress:progress_detail' progress.id %}">
                     {{ progress.user_name }}: {{ progress.course_name }}
                 </a>
                 – {{ progress.percent|floatformat:0 }}%
+                <span class="badge text-bg-secondary">
+                    {{ progress.status_label }}
+                </span>
+                <small class="text-muted">
+                    начало: {{ progress.start_date|date:"d.m.Y" }}
+                </small>
+                {% if progress.status == "active" %}
+                    <a href="{% url 'progress:progress_edit' progress.id %}"
+                       class="btn btn-sm btn-outline-primary ms-2">
+                        Изменить
+                    </a>
+                    <form method="post"
+                          action="{% url 'progress:progress_drop' progress.id %}"
+                          class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="btn btn-sm btn-outline-danger">
+                            Прекратить
+                        </button>
+                    </form>
+                {% endif %}
                 {% include "progress/includes/progress_bar.html" with percent=progress.percent %}
             </li>
         {% empty %}
@@ -24,4 +71,6 @@
             </li>
         {% endfor %}
     </ul>
+
+    {% include "includes/pagination.html" %}
 {% endblock %}

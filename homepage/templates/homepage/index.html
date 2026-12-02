@@ -25,7 +25,7 @@
     <ul class="list-group mb-4">
         {% for course in latest_courses %}
             <li class="list-group-item">
-                <a href="{% url 'catalog:course_detail' course.id %}">
+                <a href="{{ course.get_absolute_url }}">
                     {{ course.name }}
                 </a>
             </li>

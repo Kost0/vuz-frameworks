@@ -1,11 +1,13 @@
-"""Тесты ПР7: страницы, которые получают данные из SQLite."""
+"""Тесты ПР9: страницы получают данные из базы через Django ORM."""
 
 import re
 
 import pytest
 from django.test import Client
 
-from db.database import connect
+from accounts.models import User
+from catalog.models import Course
+from slugs import PY_URL, GO_URL
 
 
 @pytest.fixture
@@ -23,14 +25,9 @@ def page_text(client: Client, url: str) -> str:
 
 def test_pages_show_data_changed_in_database(client: Client):
     """Название курса меняется в базе – страницы показывают новое."""
-    with connect() as conn:
-        conn.execute(
-            "UPDATE courses SET name = ? WHERE id = ?",
-            ("Python – обновлено", 1),
-        )
-        conn.commit()
+    Course.objects.filter(pk=1).update(name="Python – обновлено")
     assert "Python – обновлено" in page_text(client, "/courses/")
-    assert "Python – обновлено" in page_text(client, "/courses/1/")
+    assert "Python – обновлено" in page_text(client, PY_URL)
     assert "Python – обновлено" in page_text(client, "/progress/")
     assert "Python – обновлено" in page_text(client, "/")
 
@@ -114,9 +111,7 @@ def test_available_page_unknown_student(client: Client):
 def test_available_page_survives_bad_parameters(client: Client, query: str):
     response = client.get("/courses/available/?" + query)
     assert response.status_code == 200
-    with connect() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    assert count == 2
+    assert User.objects.count() == 2
 
 
 def test_available_form_keeps_selected_values(client: Client):
@@ -155,7 +150,7 @@ def test_statistics_bad_threshold_uses_default(client: Client, value: str):
 
 def test_statistics_updates_after_marking_theme(client: Client):
     client.post("/login/", {"name": "Студент"})
-    client.post("/courses/2/themes/1/complete/")
+    client.post(f"{GO_URL}themes/1/complete/")
     text = page_text(client, "/progress/statistics/")
     assert "Отметок о прохождении тем: 7 (с датой: 1, без даты: 6)" in text
     assert "Разработка на Go 2 3" in text
@@ -177,7 +172,7 @@ def test_course_list_links_to_search_page(client: Client):
 def test_my_courses_other_courses_come_from_sql(client: Client):
     client.post("/login/", {"name": "Студент"})
     text = page_text(client, "/my/")
-    assert "В процессе Разработка на Python прогресс: 60%" in text
+    assert "Разработка на Python В процессе прогресс: 60%" in text
     assert "Другие курсы Разработка на Go" in text
-    client.post("/courses/2/themes/1/complete/")
+    client.post(f"{GO_URL}themes/1/complete/")
     assert "Других курсов нет." in page_text(client, "/my/")

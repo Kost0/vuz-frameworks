@@ -1,8 +1,15 @@
-"""Тесты ПР7: схема SQLite, импорт из JSON и SQL-запросы."""
+"""Тесты ПР7: схема SQLite, импорт из JSON и SQL-запросы.
+
+После перехода на ORM (ПР9) SQL-слой остаётся в проекте как предыдущая
+реализация. Его тесты работают с отдельной временной базой, созданной из
+sql/schema.sql и JSON-файлов, и не зависят от базы Django.
+"""
 
 import json
 import re
+import shutil
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -28,6 +35,27 @@ from db.queries import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def temp_data_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """Копия JSON и свежая временная база SQLite (как в ПР7)."""
+    data_dir = tmp_path / "data"
+    shutil.copytree(
+        ROOT / "data",
+        data_dir,
+        ignore=shutil.ignore_patterns("*.sqlite"),
+    )
+    monkeypatch.setattr(database, "DB_PATH", data_dir / "tracker.sqlite")
+    with connect() as conn:
+        create_schema(conn)
+        import_all(conn, data_dir)
+        conn.commit()
+    yield data_dir
+
+
 TABLES = {
     "users",
     "courses",

@@ -1,0 +1,246 @@
+[
+{
+  "model": "accounts.user",
+  "pk": 1,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.062Z",
+    "updated_at": "2026-11-17T07:21:06.063Z",
+    "name": "Студент",
+    "email": "student@example.com"
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 2,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.063Z",
+    "updated_at": "2026-11-17T07:21:06.063Z",
+    "name": "Анна",
+    "email": "anna@example.com"
+  }
+},
+{
+  "model": "catalog.course",
+  "pk": 1,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.066Z",
+    "updated_at": "2026-11-17T07:21:06.066Z",
+    "name": "Разработка на Python",
+    "slug": "razrabotka-na-python-1",
+    "duration_hours": 30,
+    "image": "",
+    "is_long": false
+  }
+},
+{
+  "model": "catalog.course",
+  "pk": 2,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.067Z",
+    "updated_at": "2026-11-17T07:21:06.067Z",
+    "name": "Разработка на Go",
+    "slug": "razrabotka-na-go-2",
+    "duration_hours": 60,
+    "image": "",
+    "is_long": true
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 1,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.068Z",
+    "updated_at": "2026-11-17T07:21:06.068Z",
+    "course": 1,
+    "number": 1,
+    "name": "Переменные",
+    "content": "Переменная хранит значение под именем, например x = 5."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 2,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.069Z",
+    "updated_at": "2026-11-17T07:21:06.069Z",
+    "course": 1,
+    "number": 2,
+    "name": "Условные операторы",
+    "content": "Оператор if выполняет код только при истинном условии."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 3,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.070Z",
+    "updated_at": "2026-11-17T07:21:06.070Z",
+    "course": 1,
+    "number": 3,
+    "name": "Циклы",
+    "content": "Цикл for повторяет действие для каждого элемента."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 4,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.071Z",
+    "updated_at": "2026-11-17T07:21:06.071Z",
+    "course": 1,
+    "number": 4,
+    "name": "Функции",
+    "content": "Функция объединяет код под именем и вызывается по нему."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 5,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.071Z",
+    "updated_at": "2026-11-17T07:21:06.071Z",
+    "course": 1,
+    "number": 5,
+    "name": "Списки и словари",
+    "content": "Список хранит элементы по порядку, словарь по ключам."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 6,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.072Z",
+    "updated_at": "2026-11-17T07:21:06.072Z",
+    "course": 2,
+    "number": 1,
+    "name": "Основы",
+    "content": "Go компилируемый язык со статической типизацией."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 7,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.073Z",
+    "updated_at": "2026-11-17T07:21:06.073Z",
+    "course": 2,
+    "number": 2,
+    "name": "Работа с HTTP",
+    "content": "Пакет net/http позволяет писать HTTP-серверы и клиенты."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 8,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.073Z",
+    "updated_at": "2026-11-17T07:21:06.073Z",
+    "course": 2,
+    "number": 3,
+    "name": "Конкурентность",
+    "content": "Горутины и каналы упрощают параллельные вычисления."
+  }
+},
+{
+  "model": "catalog.theme",
+  "pk": 9,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.074Z",
+    "updated_at": "2026-11-17T07:21:06.074Z",
+    "course": 2,
+    "number": 4,
+    "name": "Профилирование",
+    "content": "Профилировщик pprof показывает узкие места программы."
+  }
+},
+{
+  "model": "progress.progress",
+  "pk": 1,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.074Z",
+    "updated_at": "2026-11-17T07:21:06.074Z",
+    "user": 1,
+    "course": 1,
+    "start_date": "2026-09-01",
+    "status": "active"
+  }
+},
+{
+  "model": "progress.progress",
+  "pk": 2,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.075Z",
+    "updated_at": "2026-11-17T07:21:06.075Z",
+    "user": 2,
+    "course": 2,
+    "start_date": "2026-09-01",
+    "status": "active"
+  }
+},
+{
+  "model": "progress.progress",
+  "pk": 3,
+  "fields": {
+    "created_at": "2026-11-17T07:21:06.075Z",
+    "updated_at": "2026-11-17T07:21:06.075Z",
+    "user": 2,
+    "course": 1,
+    "start_date": "2026-09-01",
+    "status": "active"
+  }
+},
+{
+  "model": "progress.completedtheme",
+  "pk": 1,
+  "fields": {
+    "progress": 1,
+    "theme": 1,
+    "completed_at": null
+  }
+},
+{
+  "model": "progress.completedtheme",
+  "pk": 2,
+  "fields": {
+    "progress": 1,
+    "theme": 2,
+    "completed_at": null
+  }
+},
+{
+  "model": "progress.completedtheme",
+  "pk": 3,
+  "fields": {
+    "progress": 1,
+    "theme": 3,
+    "completed_at": null
+  }
+},
+{
+  "model": "progress.completedtheme",
+  "pk": 4,
+  "fields": {
+    "progress": 2,
+    "theme": 6,
+    "completed_at": null
+  }
+},
+{
+  "model": "progress.completedtheme",
+  "pk": 5,
+  "fields": {
+    "progress": 2,
+    "theme": 7,
+    "completed_at": null
+  }
+},
+{
+  "model": "progress.completedtheme",
+  "pk": 6,
+  "fields": {
+    "progress": 3,
+    "theme": 1,
+    "completed_at": null
+  }
+}
+]

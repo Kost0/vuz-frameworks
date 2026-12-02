@@ -25,13 +25,21 @@
     </header>
 
     <main class="container">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-success" role="alert">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
         {% block content %}
         {% endblock %}
     </main>
 
     <footer class="container mt-4 mb-3 site-footer">
         <p>
-            © <span id="current-year"></span> Трекер обучения
+            © <span id="current-year"></span> {{ site_name }}
+            · курсов в каталоге: {{ courses_total }}
         </p>
     </footer>
 

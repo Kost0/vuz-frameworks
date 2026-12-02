@@ -3,6 +3,7 @@ from django.test import Client
 
 from courses import find_course_by_id, find_progress_by_id
 from models import Course, Progress, Theme, User
+from slugs import PY_URL
 
 
 @pytest.fixture
@@ -36,8 +37,8 @@ def test_course_get_theme_by_id():
     [
         "/",
         "/courses/",
-        "/courses/1/",
-        "/courses/1/themes/1/",
+        PY_URL,
+        f"{PY_URL}themes/1/",
         "/progress/",
         "/progress/1/",
         "/progress/statistics/",
@@ -52,7 +53,7 @@ def test_pages_return_200(client: Client, url: str):
 
 
 def test_course_page_shows_domain_data(client: Client):
-    html = client.get("/courses/1/").content.decode()
+    html = client.get(PY_URL).content.decode()
     assert "Разработка на Python" in html
     assert "Переменные" in html
 
@@ -61,7 +62,7 @@ def test_course_page_shows_domain_data(client: Client):
     "url",
     [
         "/courses/999/",
-        "/courses/1/themes/999/",
+        f"{PY_URL}themes/999/",
         "/progress/999/",
         "/nonexistent/",
     ],

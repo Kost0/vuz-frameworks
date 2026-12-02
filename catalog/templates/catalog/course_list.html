@@ -6,6 +6,29 @@
 
 {% block content %}
     <h1>Курсы</h1>
+
+    <form method="get" class="row g-2 mb-3">
+        <div class="col-auto">
+            <label for="q" class="form-label">
+                Поиск по названию курса или темы:
+            </label>
+            <input
+                type="text"
+                id="q"
+                name="q"
+                class="form-control"
+                value="{{ query }}"
+            >
+        </div>
+        <div class="col-auto align-self-end">
+            <button type="submit" class="btn btn-primary">Найти</button>
+            <a href="{% url 'catalog:course_list' %}"
+               class="btn btn-outline-secondary">
+                Сбросить
+            </a>
+        </div>
+    </form>
+
     <p>
         Всего курсов: {{ courses|length }}.
         <a href="{% url 'catalog:available' %}">

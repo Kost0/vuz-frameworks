@@ -2,21 +2,18 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 
-from db.database import connect
-from db.queries import fetch_all, fetch_one
+from catalog.models import Course
+from homepage.data import get_totals
 
 LATEST_COURSES_LIMIT = 3
 
 
 def index(request: HttpRequest) -> HttpResponse:
     """Главная: сводные числа и последние добавленные курсы."""
-    with connect() as conn:
-        totals = fetch_one(conn, "totals_counts")
-        latest_courses = fetch_all(
-            conn, "courses_latest", (LATEST_COURSES_LIMIT,)
-        )
+    # Срез [:3] превращается в LIMIT 3 в SQL-запросе.
+    latest_courses = Course.objects.order_by("-id")[:LATEST_COURSES_LIMIT]
     context = {
-        "totals": totals,
+        "totals": get_totals(),
         "latest_courses": latest_courses,
     }
     return render(request, "homepage/index.html", context)

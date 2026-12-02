@@ -15,8 +15,10 @@ import accounts.views
 import catalog.views
 import homepage.views
 import progress.views
-from db.database import connect
-from db.import_json import clear_data
+from accounts.models import User
+from catalog.models import Course
+from progress.models import CompletedTheme, Progress
+from slugs import PY_URL, GO_URL
 
 
 @pytest.fixture
@@ -34,8 +36,8 @@ def template_names(response: Any) -> list[str]:
     [
         ("/", "homepage/index.html"),
         ("/courses/", "catalog/course_list.html"),
-        ("/courses/1/", "catalog/course_detail.html"),
-        ("/courses/1/themes/1/", "catalog/theme_detail.html"),
+        (PY_URL, "catalog/course_detail.html"),
+        (f"{PY_URL}themes/1/", "catalog/theme_detail.html"),
         ("/progress/", "progress/progress_list.html"),
         ("/progress/1/", "progress/progress_detail.html"),
         ("/login/", "accounts/login.html"),
@@ -60,7 +62,7 @@ def test_course_list_uses_course_card_include(client: Client):
 
 def test_status_include_is_shared_by_two_pages(client: Client):
     client.post("/login/", {"name": "Студент"})
-    course_page = template_names(client.get("/courses/1/"))
+    course_page = template_names(client.get(PY_URL))
     progress_page = template_names(client.get("/progress/1/"))
     assert "catalog/includes/theme_status.html" in course_page
     assert "catalog/includes/theme_status.html" in progress_page
@@ -75,8 +77,8 @@ def test_status_shows_both_states(client: Client):
 def test_context_is_passed_to_template(client: Client):
     response = client.get("/courses/")
     assert len(response.context["courses"]) == 2
-    response = client.get("/courses/1/")
-    assert response.context["course"]["name"] == "Разработка на Python"
+    response = client.get(PY_URL)
+    assert response.context["course"].name == "Разработка на Python"
 
 
 def test_filters_length_and_default(client: Client):
@@ -90,10 +92,10 @@ def test_filters_length_and_default(client: Client):
 
 
 def test_filters_join_and_floatformat(client: Client):
-    html = client.get("/courses/1/themes/1/").content.decode()
+    html = client.get(f"{PY_URL}themes/1/").content.decode()
     assert "Прошли тему: Студент, Анна" in html
     assert "Прошли тему: никто" in client.get(
-        "/courses/2/themes/4/"
+        f"{GO_URL}themes/4/"
     ).content.decode()
     assert "Пройдено: 60%" in client.get("/progress/1/").content.decode()
 
@@ -109,17 +111,22 @@ def test_links_are_built_with_url_tag(client: Client):
     ):
         assert f'href="{href}"' in html
     course_html = client.get("/courses/").content.decode()
-    assert 'href="/courses/1/"' in course_html
-    assert 'href="/courses/2/"' in course_html
+    assert f'href="{PY_URL}"' in course_html
+    assert f'href="{GO_URL}"' in course_html
 
 
 def test_url_names_use_namespaces():
     assert reverse("homepage:index") == "/"
     assert reverse("catalog:course_list") == "/courses/"
-    assert reverse("catalog:course_detail", args=[1]) == "/courses/1/"
     assert (
-        reverse("catalog:theme_detail", args=[1, 2])
-        == "/courses/1/themes/2/"
+        reverse("catalog:course_detail", args=["razrabotka-na-python-1"])
+        == PY_URL
+    )
+    assert (
+        reverse(
+            "catalog:theme_detail", args=["razrabotka-na-python-1", 2]
+        )
+        == f"{PY_URL}themes/2/"
     )
     assert reverse("progress:progress_detail", args=[3]) == "/progress/3/"
     assert reverse("accounts:login") == "/login/"
@@ -130,9 +137,10 @@ def test_url_names_use_namespaces():
 
 
 def test_empty_collections_use_empty_branch(client: Client):
-    with connect() as conn:
-        clear_data(conn)
-        conn.commit()
+    CompletedTheme.objects.all().delete()
+    Progress.objects.all().delete()
+    Course.objects.all().delete()
+    User.objects.all().delete()
     assert "Курсы не найдены." in client.get("/courses/").content.decode()
     html = client.get("/progress/").content.decode()
     assert "Записей о прогрессе пока нет." in html
@@ -150,11 +158,11 @@ def test_missing_course_page_shows_message_and_404(client: Client):
 
 
 def test_missing_theme_page_shows_message_and_404(client: Client):
-    response = client.get("/courses/1/themes/999/")
+    response = client.get(f"{PY_URL}themes/999/")
     html = response.content.decode()
     assert response.status_code == 404
     assert "Тема не найдена" in html
-    assert 'href="/courses/1/"' in html
+    assert f'href="{PY_URL}"' in html
 
 
 def test_missing_progress_page_shows_message_and_404(client: Client):
@@ -208,10 +216,10 @@ def test_guest_and_student_navigation_differ(client: Client):
 
 
 def test_course_page_marks_completed_themes_for_student(client: Client):
-    guest_html = client.get("/courses/1/").content.decode()
+    guest_html = client.get(PY_URL).content.decode()
     assert "theme-status" not in guest_html
     client.post("/login/", {"name": "Студент"})
-    html = client.get("/courses/1/").content.decode()
+    html = client.get(PY_URL).content.decode()
     assert html.count("theme-status-done") == 3
     assert html.count("theme-status-pending") == 2
 
@@ -222,5 +230,5 @@ def test_views_do_not_build_html_in_python():
                    accounts.views):
         source = inspect.getsource(module)
         assert "HttpResponse(" not in source
-        assert "page(" not in source.replace("not_found(", "")
+        assert not re.search(r"(?<![\w.])page\(", source)
         assert not re.search(r"</?[a-z][a-z0-9]*[\s>/]", source)

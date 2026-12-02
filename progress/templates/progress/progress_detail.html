@@ -1,51 +1,61 @@
 {% extends "base.html" %}
 
 {% block title %}
-    {% if progress %}
-        Прогресс №{{ progress.id }} – Трекер обучения
-    {% else %}
-        Прогресс не найден – Трекер обучения
-    {% endif %}
+    Прогресс №{{ progress.pk }} – Трекер обучения
 {% endblock %}
 
 {% block content %}
-    {% if progress %}
-        <div class="card">
-            <div class="card-body">
-                <h1 class="card-title h4">Прогресс №{{ progress.id }}</h1>
-                <p class="card-text">
-                    Пользователь: {{ progress.user_name }}
-                    ({{ progress.email }})
-                </p>
-                <p class="card-text">
-                    Курс:
-                    <a href="{% url 'catalog:course_detail' progress.course_id %}">
-                        {{ progress.course_name }}
-                    </a>
-                </p>
-                <p class="card-text">
-                    Пройдено: {{ progress.percent|floatformat:0 }}%
-                    ({{ progress.completed_count }} из {{ progress.themes_count }} тем)
-                </p>
-                {% include "progress/includes/progress_bar.html" with percent=progress.percent %}
-                <ul class="list-group my-3">
-                    {% for theme in themes %}
-                        <li class="list-group-item d-flex justify-content-between">
-                            {{ theme.name }}
-                            {% include "catalog/includes/theme_status.html" with completed=theme.completed %}
-                        </li>
-                    {% empty %}
-                        <li class="list-group-item">
-                            В курсе пока нет тем.
-                        </li>
-                    {% endfor %}
-                </ul>
-            </div>
+    <div class="card">
+        <div class="card-body">
+            <h1 class="card-title h4">Прогресс №{{ progress.pk }}</h1>
+            <p class="card-text">
+                Пользователь: {{ progress.user.name }}
+                ({{ progress.user.email }})
+            </p>
+            <p class="card-text">
+                Курс:
+                <a href="{{ progress.course.get_absolute_url }}">
+                    {{ progress.course.name }}
+                </a>
+            </p>
+            <p class="card-text">
+                Статус: {{ progress.get_status_display }}
+                · начало: {{ progress.start_date|date:"d.m.Y" }}
+            </p>
+            {% if progress.status == "active" %}
+                <a href="{% url 'progress:progress_edit' progress.pk %}"
+                   class="btn btn-sm btn-outline-primary">
+                    Изменить
+                </a>
+                <form method="post"
+                      action="{% url 'progress:progress_drop' progress.pk %}"
+                      class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="btn btn-sm btn-outline-danger">
+                        Прекратить
+                    </button>
+                </form>
+            {% endif %}
+            <p class="card-text">
+                Пройдено: {{ progress.percent|floatformat:0 }}%
+                ({{ progress.completed_count }} из {{ progress.themes_count }} тем)
+            </p>
+            {% include "progress/includes/progress_bar.html" with percent=progress.percent %}
+            <ul class="list-group my-3">
+                {% for theme in themes %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        {{ theme.name }}
+                        {% include "catalog/includes/theme_status.html" with completed=theme.completed %}
+                    </li>
+                {% empty %}
+                    <li class="list-group-item">
+                        В курсе пока нет тем.
+                    </li>
+                {% endfor %}
+            </ul>
         </div>
-    {% else %}
-        <h1 class="text-danger">Прогресс не найден</h1>
-        <p>Запись о прогрессе с указанным идентификатором отсутствует.</p>
-    {% endif %}
+    </div>
     <a
         href="{% url 'progress:progress_list' %}"
         class="btn btn-outline-secondary mt-3"

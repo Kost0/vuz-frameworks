@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {{ title }} – Трекер обучения
+{% endblock %}
+
+{% block content %}
+    <h1 class="h3">{{ title }}</h1>
+
+    <form method="post" novalidate class="mb-3">
+        {% csrf_token %}
+
+        {# Общие ошибки формы: не относятся к одному полю. #}
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger" role="alert">
+                {% for error in form.non_field_errors %}
+                    <div>{{ error }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% for field in form %}
+            {% include "includes/form_field.html" %}
+        {% endfor %}
+
+        <button type="submit" class="btn btn-primary">
+            {{ submit_label }}
+        </button>
+        <a href="{% url 'progress:progress_list' %}"
+           class="btn btn-outline-secondary">
+            Отмена
+        </a>
+    </form>
+{% endblock %}

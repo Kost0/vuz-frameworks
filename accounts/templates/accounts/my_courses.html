@@ -13,10 +13,13 @@
         {% for progress in my_progresses %}
             <li class="list-group-item">
                 <div class="d-flex justify-content-between">
-                    <a href="{% url 'catalog:course_detail' progress.course_id %}">
-                        {{ progress.course_name }}
+                    <a href="{{ progress.course.get_absolute_url }}">
+                        {{ progress.course.name }}
                     </a>
-                    <a href="{% url 'progress:progress_detail' progress.id %}">
+                    <span class="badge text-bg-secondary">
+                        {{ progress.get_status_display }}
+                    </span>
+                    <a href="{% url 'progress:progress_detail' progress.pk %}">
                         прогресс: {{ progress.percent|floatformat:0 }}%
                     </a>
                 </div>
@@ -31,7 +34,7 @@
     <ul class="list-group">
         {% for course in other_courses %}
             <li class="list-group-item">
-                <a href="{% url 'catalog:course_detail' course.id %}">
+                <a href="{{ course.get_absolute_url }}">
                     {{ course.name }}
                 </a>
             </li>

@@ -1,71 +1,45 @@
 {% extends "base.html" %}
 
 {% block title %}
-    {% if theme %}
-        {{ theme.name }} – Трекер обучения
-    {% elif course %}
-        Тема не найдена – Трекер обучения
-    {% else %}
-        Курс не найден – Трекер обучения
-    {% endif %}
+    {{ theme.name }} – Трекер обучения
 {% endblock %}
 
 {% block content %}
-    {% if course and theme %}
-        <div class="card">
-            <div class="card-body">
-                <h1 class="card-title h4">{{ theme.name }}</h1>
-                <p class="card-text">Курс: {{ course.name }}</p>
-                <p class="card-text">{{ theme.content|default:"Текст темы пока не добавлен." }}</p>
-                <p class="card-text">
-                    Прошли тему: {{ completed_by|join:", "|default:"никто" }}
+    <div class="card">
+        <div class="card-body">
+            <h1 class="card-title h4">{{ theme.name }}</h1>
+            <p class="card-text">Курс: {{ course.name }}</p>
+            <p class="card-text">{{ theme.content|default:"Текст темы пока не добавлен." }}</p>
+            <p class="card-text">
+                Прошли тему: {{ completed_by|join:", "|default:"никто" }}
+            </p>
+            {% if not current_user %}
+                <p class="text-muted">
+                    <a href="{% url 'accounts:login' %}">Войдите</a>,
+                    чтобы отмечать темы.
                 </p>
-                {% if not current_user %}
-                    <p class="text-muted">
-                        <a href="{% url 'accounts:login' %}">Войдите</a>,
-                        чтобы отмечать темы.
-                    </p>
-                {% elif theme_completed %}
-                    <p>
-                        <span class="badge bg-success">Вы прошли тему</span>
-                    </p>
-                {% else %}
-                    <form
-                        method="post"
-                        class="mb-3"
-                        action="{% url 'catalog:theme_complete' course.id theme.number %}"
-                    >
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-success">
-                            Отметить пройденной
-                        </button>
-                    </form>
-                {% endif %}
-            </div>
+            {% elif theme_completed %}
+                <p>
+                    <span class="badge bg-success">Вы прошли тему</span>
+                </p>
+            {% else %}
+                <form
+                    method="post"
+                    class="mb-3"
+                    action="{% url 'catalog:theme_complete' course.slug theme.number %}"
+                >
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success">
+                        Отметить пройденной
+                    </button>
+                </form>
+            {% endif %}
         </div>
-        <a
-            href="{% url 'catalog:course_detail' course.id %}"
-            class="btn btn-outline-secondary mt-3"
-        >
-            ← к курсу
-        </a>
-    {% elif course %}
-        <h1 class="text-danger">Тема не найдена</h1>
-        <p>Тема с указанным идентификатором отсутствует в этом курсе.</p>
-        <a
-            href="{% url 'catalog:course_detail' course.id %}"
-            class="btn btn-outline-secondary mt-3"
-        >
-            ← к курсу
-        </a>
-    {% else %}
-        <h1 class="text-danger">Курс не найден</h1>
-        <p>Курс с указанным идентификатором отсутствует.</p>
-        <a
-            href="{% url 'catalog:course_list' %}"
-            class="btn btn-outline-secondary mt-3"
-        >
-            ← к списку курсов
-        </a>
-    {% endif %}
+    </div>
+    <a
+        href="{{ course.get_absolute_url }}"
+        class="btn btn-outline-secondary mt-3"
+    >
+        ← к курсу
+    </a>
 {% endblock %}

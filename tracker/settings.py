@@ -3,12 +3,16 @@
 Документация: https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from importlib.util import find_spec
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Каталог с JSON-файлами предметной области (ПР1–ПР3).
 DATA_DIR = BASE_DIR / "data"
+
+# Каталог с fixture-файлами (python manage.py loaddata tracker.json).
+FIXTURE_DIRS = [BASE_DIR / "fixtures"]
 
 # Ключ только для учебной разработки, в продакшене его нужно заменить.
 SECRET_KEY = (
@@ -29,9 +33,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "homepage",
-    "accounts",
-    "catalog",
-    "progress",
+    "accounts.apps.AccountsConfig",
+    "catalog.apps.CatalogConfig",
+    "progress.apps.ProgressConfig",
 ]
 
 MIDDLEWARE = [
@@ -57,10 +61,22 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "homepage.context_processors.current_user",
+                "homepage.context_processors.site_info",
             ],
         },
     },
 ]
+
+# Django Debug Toolbar (анализ SQL-запросов) подключается только в режиме
+# отладки и только если пакет установлен: pip install django-debug-toolbar.
+USE_DEBUG_TOOLBAR = DEBUG and find_spec("debug_toolbar") is not None
+if USE_DEBUG_TOOLBAR:
+    INSTALLED_APPS.append("debug_toolbar")
+    MIDDLEWARE.insert(
+        0, "debug_toolbar.middleware.DebugToolbarMiddleware"
+    )
+    # Панель показывается только запросам с этих адресов.
+    INTERNAL_IPS = ["127.0.0.1"]
 
 WSGI_APPLICATION = "tracker.wsgi.application"
 
@@ -96,5 +112,9 @@ USE_TZ = True
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 
 STATIC_URL = "static/"
+
+# Загруженные пользователями файлы (изображения курсов).
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

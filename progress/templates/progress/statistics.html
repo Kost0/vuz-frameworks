@@ -17,6 +17,12 @@
             записей о прогрессе: {{ totals.progress_count }}
         </li>
         <li class="list-group-item">
+            Записей о прогрессе: {{ statuses.total }}
+            (в процессе: {{ statuses.active }},
+            завершено: {{ statuses.completed }},
+            прекращено: {{ statuses.dropped }})
+        </li>
+        <li class="list-group-item">
             Тем в курсе: минимум {{ themes_stats.min_themes|default_if_none:"–" }},
             максимум {{ themes_stats.max_themes|default_if_none:"–" }},
             в среднем {{ themes_stats.avg_themes|floatformat:1|default:"–" }}
@@ -41,8 +47,8 @@
             {% for item in course_stats %}
                 <tr>
                     <td>
-                        <a href="{% url 'catalog:course_detail' item.id %}">
-                            {{ item.course_name }}
+                        <a href="{{ item.get_absolute_url }}">
+                            {{ item.name }}
                         </a>
                     </td>
                     <td>{{ item.students_count }}</td>
@@ -68,7 +74,7 @@
         <tbody>
             {% for item in student_stats %}
                 <tr>
-                    <td>{{ item.user_name }}</td>
+                    <td>{{ item.name }}</td>
                     <td>{{ item.courses_count }}</td>
                     <td>{{ item.marks_count }}</td>
                 </tr>
@@ -102,7 +108,7 @@
     <ul class="list-group">
         {% for item in popular_courses %}
             <li class="list-group-item d-flex justify-content-between">
-                {{ item.course_name }}
+                {{ item.name }}
                 <span class="badge bg-success">
                     студентов: {{ item.students_count }}
                 </span>
